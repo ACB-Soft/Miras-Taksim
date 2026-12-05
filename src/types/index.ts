@@ -30,6 +30,30 @@ export interface Parcel {
   notlar?: string;
 }
 
+export interface ParcelMetadata {
+  ilAd: string;
+  ilceAd: string;
+  mahalleAd: string;
+  mahalleId?: number;
+  adaNo: string;
+  parselNo: string;
+  alan: string;
+  nitelik: string;
+  mevkii: string;
+  pafta: string;
+  zeminKmdurum?: string;
+  ozet?: string;
+}
+
+export interface ParcelAdminItem {
+  id: number;
+  text: string;
+}
+
+export interface ParcelQueryResult extends ParcelMetadata {
+  coordinates: { lat: number; lng: number }[];
+}
+
 export interface HeirBranch {
   id: string;
   adSoyad: string; // Veraset kolu adı (örn: "1. Veraset Kolu", "Ahmet Kolu")

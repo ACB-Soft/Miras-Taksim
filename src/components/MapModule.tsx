@@ -9,6 +9,7 @@ interface MapModuleProps {
   heirs: Heir[];
   selectedParcelId?: string;
   onSelectParcel?: (parcelId: string) => void;
+  focusTrigger?: { parcelId: string; time: number } | null;
   heightClass?: string;
 }
 
@@ -19,6 +20,7 @@ export const MapModule: React.FC<MapModuleProps> = ({
   heirs,
   selectedParcelId,
   onSelectParcel,
+  focusTrigger,
   heightClass = 'h-[500px]',
 }) => {
   const mapContainerRef = useRef<HTMLDivElement>(null);
@@ -177,7 +179,18 @@ export const MapModule: React.FC<MapModuleProps> = ({
       }
     });
 
-    // Auto-fit to parcels if exists
+    // Auto-fit to parcels if no explicit focusTrigger is active, or fit specific focused parcel
+    if (focusTrigger) {
+      const targetParcel = parcels.find((p) => p.id === focusTrigger.parcelId);
+      if (targetParcel?.coordinates && targetParcel.coordinates.length >= 3) {
+        const targetBounds = L.polygon(targetParcel.coordinates).getBounds();
+        if (targetBounds.isValid()) {
+          map.fitBounds(targetBounds, { padding: [40, 40], maxZoom: 18 });
+          return;
+        }
+      }
+    }
+
     if (allBounds.length > 0) {
       const combinedBounds = allBounds[0];
       for (let i = 1; i < allBounds.length; i++) {
@@ -185,7 +198,7 @@ export const MapModule: React.FC<MapModuleProps> = ({
       }
       map.fitBounds(combinedBounds, { padding: [30, 30], maxZoom: 17 });
     }
-  }, [parcels, heirs, selectedParcelId]);
+  }, [parcels, heirs, selectedParcelId, focusTrigger]);
 
   const handleFitBounds = () => {
     if (!mapInstanceRef.current || !polygonLayersRef.current) return;

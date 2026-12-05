@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Parcel, Heir, SubUsageArea } from '../types';
+import { Parcel, Heir, SubUsageArea, ParcelQueryResult } from '../types';
 import { parseKMLToParcels, parseKMLToSubUsageAreas } from '../utils/kmlParser';
 import { formatCurrency, formatArea } from '../utils/fractionEngine';
+import { convertParcelQueryToParcel } from '../services/parcelService';
 import { MapModule } from './MapModule';
+import { ParcelQueryView } from './ParcelQueryView';
 import {
   Upload,
   Trash2,
@@ -17,6 +19,7 @@ import {
   Scale,
   X,
   Compass,
+  Search,
 } from 'lucide-react';
 
 interface ParcelManagementProps {
@@ -40,6 +43,8 @@ export const ParcelManagement: React.FC<ParcelManagementProps> = ({
   );
   const [editingParcel, setEditingParcel] = useState<Parcel | null>(null);
   const [subKmlModalParcel, setSubKmlModalParcel] = useState<Parcel | null>(null);
+  const [isParcelQueryOpen, setIsParcelQueryOpen] = useState(false);
+  const [focusTrigger, setFocusTrigger] = useState<{ parcelId: string; time: number } | null>(null);
 
   const [uploadBannerMsg, setUploadBannerMsg] = useState<string | null>(null);
 
@@ -48,6 +53,40 @@ export const ParcelManagement: React.FC<ParcelManagementProps> = ({
   useEffect(() => {
     parcelsRef.current = parcels;
   }, [parcels]);
+
+  // Ported from ACB-Soft/GPS-Plus StakeoutModule.handleConfirmParcel
+  const handleConfirmParcel = (parcelResult: ParcelQueryResult, birimFiyatTL: number) => {
+    const newParcel = convertParcelQueryToParcel(parcelResult, birimFiyatTL);
+    const layerName = `${parcelResult.mahalleAd || 'Parsel'} - ${newParcel.ada}/${newParcel.parselNo}`;
+
+    const existingList = parcelsRef.current;
+    const existingMatch = existingList.find(
+      (p) =>
+        p.id === newParcel.id ||
+        (p.ada === newParcel.ada &&
+          p.parselNo === newParcel.parselNo &&
+          (!p.mahalle || !newParcel.mahalle || p.mahalle === newParcel.mahalle))
+    );
+
+    const mergedParcel: Parcel = existingMatch
+      ? {
+          ...newParcel,
+          id: existingMatch.id,
+          subUsageAreas: existingMatch.subUsageAreas || [],
+          notlar: existingMatch.notlar,
+        }
+      : newParcel;
+
+    const filtered = existingList.filter((p) => p.id !== mergedParcel.id);
+    const nextList = [mergedParcel, ...filtered];
+
+    parcelsRef.current = nextList;
+    onUpdateParcels(nextList);
+    setSelectedParcelId(mergedParcel.id);
+    setFocusTrigger({ parcelId: mergedParcel.id, time: Date.now() });
+    setIsParcelQueryOpen(false);
+    setUploadBannerMsg(`${layerName} haritaya ve parsel listesine eklendi.`);
+  };
 
   // Master KML Upload Handler
   const handleMasterKmlUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -341,11 +380,21 @@ export const ParcelManagement: React.FC<ParcelManagementProps> = ({
 
           <button
             onClick={() => masterKmlInputRef.current?.click()}
-            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition shadow-sm whitespace-nowrap"
+            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition shadow-sm whitespace-nowrap cursor-pointer"
             title="Bilgisayarınızdan parsel sınırlarını içeren KML dosyasını seçin"
           >
             <Upload className="w-4 h-4" />
             Dosyadan KML Yükle
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsParcelQueryOpen(true)}
+            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition whitespace-nowrap cursor-pointer"
+            title="TKGM Parsel Sorgu ile İl, İlçe, Mahalle, Ada ve Parsel numarasından parsel sınırlarını içeri aktarın"
+          >
+            <Search className="w-3.5 h-3.5" />
+            Parsel Sorgula (TKGM)
           </button>
         </div>
       </div>
@@ -384,7 +433,11 @@ export const ParcelManagement: React.FC<ParcelManagementProps> = ({
           parcels={parcels}
           heirs={heirs}
           selectedParcelId={selectedParcelId}
-          onSelectParcel={(id) => setSelectedParcelId(id)}
+          focusTrigger={focusTrigger}
+          onSelectParcel={(id) => {
+            setSelectedParcelId(id);
+            setFocusTrigger({ parcelId: id, time: Date.now() });
+          }}
           heightClass="h-[420px]"
         />
       </div>
@@ -407,7 +460,7 @@ export const ParcelManagement: React.FC<ParcelManagementProps> = ({
               Henüz Parsel Kaydı Bulunmuyor
             </p>
             <p className="text-[11px] text-slate-500 mt-1 max-w-sm mx-auto">
-              Yukarıdaki <strong>&quot;Dosyadan KML Yükle&quot;</strong> butonuna tıklayarak bilgisayarınızdaki kadastro KML dosyasını seçebilirsiniz.
+              Yukarıdaki <strong>&quot;Dosyadan KML Yükle&quot;</strong> veya <strong>&quot;Parsel Sorgula (TKGM)&quot;</strong> butonlarını kullanarak kadastro parsellerinizi ekleyebilirsiniz.
             </p>
           </div>
         ) : (
@@ -437,7 +490,10 @@ export const ParcelManagement: React.FC<ParcelManagementProps> = ({
                   return (
                     <tr
                       key={parcel.id}
-                      onClick={() => setSelectedParcelId(parcel.id)}
+                      onClick={() => {
+                        setSelectedParcelId(parcel.id);
+                        setFocusTrigger({ parcelId: parcel.id, time: Date.now() });
+                      }}
                       className={`cursor-pointer transition-colors ${
                         isSelected
                           ? 'bg-blue-50/80 dark:bg-blue-950/40'
@@ -989,6 +1045,23 @@ export const ParcelManagement: React.FC<ParcelManagementProps> = ({
         );
       })()}
 
+      {/* TKGM Parcel Query Modal (Ported from ACB-Soft/GPS-Plus) */}
+      {isParcelQueryOpen && (
+        <div
+          className="fixed inset-0 z-[1050] flex items-center justify-center bg-slate-950/60 p-4"
+          onClick={() => setIsParcelQueryOpen(false)}
+        >
+          <div
+            className="w-full max-w-md"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <ParcelQueryView
+              onConfirmParcel={handleConfirmParcel}
+              onClose={() => setIsParcelQueryOpen(false)}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 };
