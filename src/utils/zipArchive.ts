@@ -3,7 +3,6 @@ import { saveAs } from 'file-saver';
 import { ProjectState } from '../types';
 import {
   generateConditionalNotaryPowerOfAttorney,
-  generateTaksimAccordProtocol,
   generateFiiliTaksimSozlesmesi,
 } from './notaryDocGenerator';
 import {
@@ -51,15 +50,6 @@ tüm parsel, hisse, optimizasyon ve noter taslaklarıyla kaldığınız yerden d
       : project.scenarios.sibling_consolidation;
 
   if (activeScenario && docsFolder) {
-    // Protocol Accord
-    const protocolText = generateTaksimAccordProtocol(
-      project.projectName,
-      project.heirs,
-      project.parcels,
-      activeScenario
-    );
-    docsFolder.file('Nihai_Taksim_On_Mutabakat_Zapti.txt', protocolText);
-
     // TMK 676 Miras Taksim Sözleşmesi
     const contractConfig = createDefaultContractConfig(project);
     const contractText = generateTmk676ContractText(project, contractConfig);

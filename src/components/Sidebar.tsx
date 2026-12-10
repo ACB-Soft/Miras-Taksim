@@ -4,8 +4,6 @@ import {
   MapPin,
   Users,
   Scale,
-  Coins,
-  FileSignature,
   Database,
   ScrollText,
 } from 'lucide-react';
@@ -16,9 +14,7 @@ export type ActiveModule =
   | 'parcels'
   | 'heirs'
   | 'optimization'
-  | 'equalization'
   | 'contract'
-  | 'notary'
   | 'archive';
 
 interface SidebarProps {
@@ -55,37 +51,24 @@ export const Sidebar: React.FC<SidebarProps> = ({
     },
     {
       id: 'optimization' as ActiveModule,
-      label: 'Taksim & AI',
+      label: 'Taksim & İvaz',
       icon: Scale,
-      sublabel: 'Müstakil / Ortaklı Mod',
-      badge:
-        project.scenarios.pure_independent || project.scenarios.sibling_consolidation
-          ? 'Aktif'
-          : undefined,
-    },
-    {
-      id: 'equalization' as ActiveModule,
-      label: 'İvaz Denkleştirme',
-      icon: Coins,
-      sublabel: 'Sıfır Toplamlı Bakiye',
+      sublabel: 'Paylaşım & Nakit Denkleştirme',
       badge:
         (project.scenarios.pure_independent?.equalizationItems.length ||
-          project.scenarios.sibling_consolidation?.equalizationItems.length || 0) > 0
+          project.scenarios.sibling_consolidation?.equalizationItems.length ||
+          0) > 0
           ? 'İvazlı'
-          : undefined,
+          : project.scenarios.pure_independent || project.scenarios.sibling_consolidation
+            ? 'Aktif'
+            : undefined,
     },
     {
       id: 'contract' as ActiveModule,
-      label: 'Taksim Sözleşmesi',
+      label: 'Sözleşmeler & Noter',
       icon: ScrollText,
-      sublabel: 'TMK md. 676 Sihirbazı',
+      sublabel: 'Taksim Sözleşmesi & Vekâlet',
       badge: project.contractConfig?.tumMirascilarOnayi ? 'Hazır' : undefined,
-    },
-    {
-      id: 'notary' as ActiveModule,
-      label: 'Noter & Protokol',
-      icon: FileSignature,
-      sublabel: 'Şarta Bağlı Taslaklar',
     },
     {
       id: 'archive' as ActiveModule,

@@ -21,9 +21,10 @@ import { HomeTab } from './components/HomeTab';
 import { ParcelManagement } from './components/ParcelManagement';
 import { HeirManagement } from './components/HeirManagement';
 import { OptimizationModule } from './components/OptimizationModule';
-import { EqualizationModule } from './components/EqualizationModule';
-import { PartitionContractWizard } from './components/PartitionContractWizard';
-import { NotaryModule } from './components/NotaryModule';
+import {
+  ContractsAndNotaryModule,
+  ContractDocumentTab,
+} from './components/ContractsAndNotaryModule';
 import { ArchiveModule } from './components/ArchiveModule';
 
 const INITIAL_PROJECT_STATE: ProjectState = {
@@ -61,7 +62,13 @@ export default function App() {
   const [project, setProject] = useState<ProjectState>(INITIAL_PROJECT_STATE);
   const [savedProjects, setSavedProjects] = useState<ProjectState[]>([]);
   const [activeModule, setActiveModule] = useState<ActiveModule>('home');
+  const [contractInitialTab, setContractInitialTab] = useState<ContractDocumentTab>('contract');
   const [isLoaded, setIsLoaded] = useState(false);
+
+  const openContractsModule = (tab: ContractDocumentTab = 'contract') => {
+    setContractInitialTab(tab);
+    setActiveModule('contract');
+  };
 
   // Load current project & multi-project library on initial mount
   useEffect(() => {
@@ -278,13 +285,9 @@ export default function App() {
       case 'heirs':
         return 'Veraset & Mirasçı Kütüğü';
       case 'optimization':
-        return 'Taksim & AI Optimizasyon';
-      case 'equalization':
-        return 'İvaz (Denkleştirme) Matrisi';
+        return 'Taksim Planı & İvaz Denkleştirme';
       case 'contract':
-        return 'Miras Taksim Sözleşmesi (TMK md. 676)';
-      case 'notary':
-        return 'Noter Taslakları & Protokol';
+        return 'Sözleşmeler & Noter Taslakları';
       case 'archive':
         return 'Arşiv & Yerel Depolama';
       default:
@@ -315,7 +318,10 @@ export default function App() {
         {/* Sidebar Nav */}
         <Sidebar
           activeModule={activeModule}
-          onSelectModule={setActiveModule}
+          onSelectModule={(mod) => {
+            if (mod === 'contract') setContractInitialTab('contract');
+            setActiveModule(mod);
+          }}
           project={project}
         />
 
@@ -340,7 +346,7 @@ export default function App() {
                 parcels={project.parcels}
                 heirs={project.heirs}
                 onUpdateParcels={handleUpdateParcels}
-                onNavigateToNotary={() => setActiveModule('notary')}
+                onNavigateToNotary={() => openContractsModule('fiili_taksim')}
               />
             )}
 
@@ -364,32 +370,19 @@ export default function App() {
                 project={project}
                 onUpdateScenarios={handleUpdateScenarios}
                 onUpdateHeirs={handleUpdateHeirs}
-                onNavigateToEqualization={() => setActiveModule('equalization')}
-              />
-            )}
-
-            {activeModule === 'equalization' && (
-              <EqualizationModule
-                project={project}
-                onNavigateToNotary={() => setActiveModule('notary')}
-                onNavigateToContract={() => setActiveModule('contract')}
+                onNavigateToContract={() => openContractsModule('contract')}
+                onNavigateToNotary={() => openContractsModule('poa')}
               />
             )}
 
             {activeModule === 'contract' && (
-              <PartitionContractWizard
+              <ContractsAndNotaryModule
                 project={project}
+                initialTab={contractInitialTab}
                 onUpdateContractConfig={handleUpdateContractConfig}
                 onUpdateHeirs={handleUpdateHeirs}
                 onNavigateToOptimization={() => setActiveModule('optimization')}
                 onNavigateToHeirs={() => setActiveModule('heirs')}
-              />
-            )}
-
-            {activeModule === 'notary' && (
-              <NotaryModule
-                project={project}
-                onNavigateToContract={() => setActiveModule('contract')}
               />
             )}
 

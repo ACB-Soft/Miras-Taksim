@@ -9,7 +9,6 @@ import {
 import { formatCurrency, formatArea, parseFraction, computeHeirEntitlements } from '../utils/fractionEngine';
 import {
   Scale,
-  Sparkles,
   ArrowRight,
   CheckCircle2,
   Users2,
@@ -21,12 +20,14 @@ import {
   UserCheck,
   Building2,
   Layers,
-  ArrowRightLeft,
   Sliders,
   Coins,
-  Banknote,
+  TrendingDown,
+  TrendingUp,
+  ScrollText,
+  FileCheck,
+  Wand2,
 } from 'lucide-react';
-import { generateLocalTaksimReport } from '../utils/aiReportFallback';
 
 interface OptimizationModuleProps {
   project: ProjectState;
@@ -38,22 +39,22 @@ interface OptimizationModuleProps {
     activeMode: 'pure_independent' | 'sibling_consolidation'
   ) => void;
   onUpdateHeirs?: (heirs: Heir[]) => void;
-  onNavigateToEqualization: () => void;
+  onNavigateToContract?: () => void;
+  onNavigateToNotary?: () => void;
 }
 
 export const OptimizationModule: React.FC<OptimizationModuleProps> = ({
   project,
   onUpdateScenarios,
   onUpdateHeirs,
-  onNavigateToEqualization,
+  onNavigateToContract,
+  onNavigateToNotary,
 }) => {
   const { parcels, heirs, branches, scenarios, selectedScenarioMode } = project;
 
   const [activeTab, setActiveTab] = useState<'pure_independent' | 'sibling_consolidation'>(
     selectedScenarioMode || 'pure_independent'
   );
-  const [isAiLoading, setIsAiLoading] = useState(false);
-  const [aiError, setAiError] = useState<string | null>(null);
   const [optNotice, setOptNotice] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
 
@@ -323,62 +324,6 @@ export const OptimizationModule: React.FC<OptimizationModuleProps> = ({
     );
   };
 
-  // Trigger Gemini AI Justification (with static GitHub Pages fallback)
-  const handleFetchAiJustification = async () => {
-    if (!currentScenario) {
-      setAiError('Lütfen önce taksim hesaplamasını çalıştırın.');
-      return;
-    }
-
-    setIsAiLoading(true);
-    setAiError(null);
-
-    try {
-      const response = await fetch('/api/gemini/optimize', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          parcels,
-          heirs,
-          scenarioMode: activeTab,
-          assignments: currentScenario.assignments,
-          equalizationData: currentScenario.equalizationItems,
-        }),
-      });
-
-      let reportText = '';
-      if (response.ok) {
-        const data = await response.json();
-        reportText = data.report;
-      } else {
-        // Fallback for GitHub Pages static hosting where /api is not running
-        reportText = generateLocalTaksimReport(parcels, heirs, currentScenario);
-      }
-
-      const updatedScenario: TaksimScenario = {
-        ...currentScenario,
-        aiJustification: reportText,
-      };
-
-      onUpdateScenarios(
-        {
-          ...scenarios,
-          [activeTab]: updatedScenario,
-        },
-        activeTab
-      );
-    } catch {
-      const reportText = generateLocalTaksimReport(parcels, heirs, currentScenario);
-      const updatedScenario: TaksimScenario = {
-        ...currentScenario,
-        aiJustification: reportText,
-      };
-      onUpdateScenarios({ ...scenarios, [activeTab]: updatedScenario }, activeTab);
-    } finally {
-      setIsAiLoading(false);
-    }
-  };
-
   // Switch Active Scenario Mode
   const handleSelectModeAsActive = (mode: 'pure_independent' | 'sibling_consolidation') => {
     setActiveTab(mode);
@@ -450,10 +395,10 @@ export const OptimizationModule: React.FC<OptimizationModuleProps> = ({
         <div>
           <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
             <Scale className="w-5 h-5 text-blue-600" />
-            Yapay Zeka ve Taksim Optimizasyonu
+            Taksim Planı ve İvaz Denkleştirme
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Parselleri kullanıcı kararına veya otomatik algoritmaya göre paylaştırın. Değer denkleştirmeleri ve nakit ivazlar anında hesaplanır.
+            Parselleri kullanıcı kararına veya dengeli dağıtıma göre paylaştırın; kişiler arası nakit ivaz ve mahsuplaşma planı aynı ekranda anında hesaplanır.
           </p>
         </div>
 
@@ -616,13 +561,26 @@ export const OptimizationModule: React.FC<OptimizationModuleProps> = ({
               </strong>
             </div>
 
-            <button
-              onClick={onNavigateToEqualization}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 font-sans text-xs font-medium"
-            >
-              İvaz Matrisini Gör
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <a
+                href="#ivaz-denklestirme-bolumu"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 font-sans text-xs font-medium"
+              >
+                <Coins className="w-3.5 h-3.5 text-emerald-600" />
+                İvaz Transfer Planı
+              </a>
+              {onNavigateToContract && (
+                <button
+                  type="button"
+                  onClick={onNavigateToContract}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 font-sans text-xs font-semibold transition"
+                >
+                  <ScrollText className="w-3.5 h-3.5" />
+                  Sözleşmeye Geç
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Hissedar Tercihleri: Tapu İstemeyen (Sadece Nakit İvaz Talep Eden) Mirasçılar */}
@@ -721,7 +679,7 @@ export const OptimizationModule: React.FC<OptimizationModuleProps> = ({
                   className="flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition"
                   title="Algoritmanın önerdiği dengeli dağıtımı tekrar uygula"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                  <Wand2 className="w-3.5 h-3.5 text-amber-500" />
                   Önerilen Dağıtımı Uygula
                 </button>
                 <button
@@ -1122,43 +1080,197 @@ export const OptimizationModule: React.FC<OptimizationModuleProps> = ({
             </div>
           </div>
 
-          {/* AI Justification Section */}
-          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 space-y-4">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-amber-500" />
-                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                  Google AI Studio (Gemini 3.8 Flash) Taksim Adalet Raporu
-                </h3>
-              </div>
+          {/* Unified Equalization (İvaz Denkleştirme) Section */}
+          {(() => {
+            const totalDebt = currentScenario.balances
+              .filter((b) => b.durum === 'borclu')
+              .reduce((sum, b) => sum + b.netFarkTL, 0);
+            const totalCredit = currentScenario.balances
+              .filter((b) => b.durum === 'alacakli')
+              .reduce((sum, b) => sum + Math.abs(b.netFarkTL), 0);
+            const netDelta = Math.round((totalDebt - totalCredit) * 100) / 100;
+            const isBalanced = Math.abs(netDelta) < 1.0;
 
-              <button
-                onClick={handleFetchAiJustification}
-                disabled={isAiLoading}
-                className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-amber-500 hover:bg-amber-600 text-white transition disabled:opacity-50"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                {isAiLoading ? 'Analiz Hazırlanıyor...' : 'Yapay Zeka Analizini Başlat'}
-              </button>
-            </div>
+            return (
+              <section id="ivaz-denklestirme-bolumu" className="space-y-4 pt-2">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                      <Coins className="w-4 h-4 text-emerald-600" />
+                      Nakit İvaz (Denkleştirme Bedeli) ve Mahsuplaşma Planı
+                    </h2>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      Taşınmaz değerleri arasındaki farkı kapatan sıfır toplamlı borç ve alacak transfer matrisi.
+                    </p>
+                  </div>
 
-            {aiError && (
-              <div className="p-3 bg-red-50 text-red-800 dark:bg-red-950/40 dark:text-red-300 rounded-lg text-xs flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{aiError}</span>
-              </div>
-            )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {onNavigateToContract && (
+                      <button
+                        type="button"
+                        onClick={onNavigateToContract}
+                        className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition shadow-sm whitespace-nowrap"
+                      >
+                        <ScrollText className="w-4 h-4" />
+                        Taksim Sözleşmesi Hazırla
+                      </button>
+                    )}
+                    {onNavigateToNotary && (
+                      <button
+                        type="button"
+                        onClick={onNavigateToNotary}
+                        className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition whitespace-nowrap"
+                      >
+                        <FileCheck className="w-4 h-4" />
+                        Şarta Bağlı Vekâletname
+                      </button>
+                    )}
+                  </div>
+                </div>
 
-            {currentScenario.aiJustification ? (
-              <div className="prose prose-sm dark:prose-invert max-w-none text-xs leading-relaxed text-slate-700 dark:text-slate-300 space-y-2 whitespace-pre-line bg-slate-50 dark:bg-slate-800/40 p-4 rounded-lg border border-slate-200 dark:border-slate-800">
-                {currentScenario.aiJustification}
-              </div>
-            ) : (
-              <div className="p-8 text-center text-xs text-slate-500">
-                Yapay zeka analizini çalıştırmak ve dağıtım adaleti, kök kol coğrafi bütünlüğü ile tavsiyeleri içeren raporu almak için <strong>"Yapay Zeka Analizini Başlat"</strong> butonuna tıklayın.
-              </div>
-            )}
-          </div>
+                {/* Zero-Sum Verification KPI Bar */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-semibold text-slate-500">Toplam İvaz Borcu</span>
+                      <TrendingUp className="w-4 h-4 text-red-500" />
+                    </div>
+                    <div className="text-lg font-mono tabular-nums font-bold text-red-600 dark:text-red-400 mt-1">
+                      {formatCurrency(totalDebt)}
+                    </div>
+                    <p className="text-[10px] text-slate-600 dark:text-slate-400 mt-0.5">
+                      Hak ettiğinden fazla taşınmaz alanların ödeyeceği tutar
+                    </p>
+                  </div>
+
+                  <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-semibold text-slate-500">Toplam İvaz Alacağı</span>
+                      <TrendingDown className="w-4 h-4 text-emerald-500" />
+                    </div>
+                    <div className="text-lg font-mono tabular-nums font-bold text-emerald-600 dark:text-emerald-400 mt-1">
+                      {formatCurrency(totalCredit)}
+                    </div>
+                    <p className="text-[10px] text-slate-600 dark:text-slate-400 mt-0.5">
+                      Hak ettiğinden eksik taşınmaz alanların tahsil edeceği tutar
+                    </p>
+                  </div>
+
+                  <div
+                    className={`p-4 rounded-xl border shadow-sm ${
+                      isBalanced
+                        ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800'
+                        : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span
+                        className={`text-[11px] font-bold ${
+                          isBalanced
+                            ? 'text-emerald-900 dark:text-emerald-200'
+                            : 'text-amber-900 dark:text-amber-200'
+                        }`}
+                      >
+                        Sıfır Toplamlı Denge
+                      </span>
+                      <CheckCircle2
+                        className={`w-4 h-4 ${isBalanced ? 'text-emerald-600' : 'text-amber-600'}`}
+                      />
+                    </div>
+                    <div
+                      className={`text-lg font-mono tabular-nums font-bold mt-1 ${
+                        isBalanced
+                          ? 'text-emerald-700 dark:text-emerald-300'
+                          : 'text-amber-700 dark:text-amber-300'
+                      }`}
+                    >
+                      Net Fark: {formatCurrency(Math.abs(netDelta))}
+                    </div>
+                    <p
+                      className={`text-[10px] mt-0.5 ${
+                        isBalanced
+                          ? 'text-emerald-800 dark:text-emerald-300'
+                          : 'text-amber-800 dark:text-amber-300'
+                      }`}
+                    >
+                      {isBalanced
+                        ? 'Borçlar ve alacaklar kuruşu kuruşuna birbirini sıfırlamaktadır.'
+                        : 'Henüz atanmamış parsel bulunduğundan bakiye farkı oluştu.'}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Settlement Transactions Table */}
+                <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                  <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
+                    <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                      Kişiler Arası Nakit Transfer ve Mahsuplaşma Planı ({currentScenario.equalizationItems.length} Kalem)
+                    </h3>
+                    <span className="text-xs text-slate-500 font-mono tabular-nums">
+                      Toplam Transfer:{' '}
+                      <strong className="text-blue-600 dark:text-blue-400 font-bold">
+                        {formatCurrency(currentScenario.totalIvazAmountTL)}
+                      </strong>
+                    </span>
+                  </div>
+
+                  {currentScenario.equalizationItems.length === 0 ? (
+                    <div className="p-8 text-center text-xs text-slate-500">
+                      Tüm parseller hak edişlere tam denk dağıtıldığı için nakit denkleştirme gerekmemektedir.
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-400 font-semibold border-b border-slate-200 dark:border-slate-800">
+                          <tr>
+                            <th className="py-2.5 px-4">Sıra</th>
+                            <th className="py-2.5 px-4 text-red-600 dark:text-red-400">Ödeyecek Borçlu Malik</th>
+                            <th className="py-2.5 px-4 text-center">İşlem Yönü</th>
+                            <th className="py-2.5 px-4 text-emerald-600 dark:text-emerald-400">Tahsil Edecek Alacaklı Malik</th>
+                            <th className="py-2.5 px-4 text-right font-mono">Denkleştirme Tutarı</th>
+                            <th className="py-2.5 px-4">Açıklama / Not</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                          {currentScenario.equalizationItems.map((item, idx) => (
+                            <tr key={idx} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40">
+                              <td className="py-2.5 px-4 font-mono text-slate-400">{idx + 1}</td>
+                              <td className="py-2.5 px-4 font-bold text-red-700 dark:text-red-400">
+                                {item.debtorName}
+                              </td>
+                              <td className="py-2.5 px-4 text-center">
+                                <ArrowRight className="w-4 h-4 text-slate-400 mx-auto" />
+                              </td>
+                              <td className="py-2.5 px-4 font-bold text-emerald-700 dark:text-emerald-400">
+                                {item.creditorName}
+                              </td>
+                              <td className="py-2.5 px-4 text-right font-mono tabular-nums font-bold text-slate-900 dark:text-slate-100 text-sm">
+                                {formatCurrency(item.amountTL)}
+                              </td>
+                              <td className="py-2.5 px-4 text-slate-500 text-[11px]">
+                                {item.description}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+
+                {/* Legal Settlement Note */}
+                <div className="p-4 rounded-xl border border-blue-200 dark:border-blue-900 bg-blue-50/60 dark:bg-blue-950/30 text-xs text-blue-900 dark:text-blue-200 space-y-1.5">
+                  <h4 className="font-bold text-xs flex items-center gap-1.5">
+                    <Scale className="w-4 h-4 text-blue-600" />
+                    Ödeme Güvencesi ve Mahsuplaşma Usulü
+                  </h4>
+                  <p className="text-[11px] leading-relaxed">
+                    Nakit ivaz bedellerinin, tapu devir ve tescil gününden önce alacaklı mirasçıların banka IBAN hesaplarına açıklamalı havale/EFT ile ödenmesi ve banka dekontlarının taksim sözleşmesi ekine alınması önerilir.
+                  </p>
+                </div>
+              </section>
+            );
+          })()}
         </div>
       )}
     </div>
