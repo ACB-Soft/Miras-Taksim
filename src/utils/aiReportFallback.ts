@@ -38,7 +38,9 @@ export function generateLocalTaksimReport(
 #### 2. Kök Mirasçılar (Veraset Kolları) Bazında Coğrafi ve Mülkiyet Bütünlüğü
 - Paylaşımda her bir kök veraset kolunun (2. kuşak kollarının) toplam veraset hak edişi korunmuştur.
 - ${
-    scenario.mode === 'sibling_consolidation'
+    heirs.every((h) => h.kusak <= 2)
+      ? 'Miras paylaşımı doğrudan 1. kuşaktan 2. kuşak mirasçılara tamamlanmış olup, ek alt kuşak bölünmesi olmadan sade ve net bir mülkiyet yapısı sağlanmıştır.'
+      : scenario.mode === 'sibling_consolidation'
       ? 'Veraset Kolu Ortaklığı Modeli benimsenerek, yüksek değerli veya bölünemeyen parseller aynı koldan gelen paydaşlar arasında müşterek mülkiyete tahsis edilmiştir. Bu sayede hem aile içi mülkiyet birliği korunmuş hem de dışarıya nakit ödeme zorunluluğu en aza indirilmiştir.'
       : 'Tam Müstakil Taksim tercih edilmiş olup her parsel münhasıran tek bir mirasçıya verilmiştir. Paylı mülkiyet tamamen tasfiye edilmiş, bağımsız müstakil tasarruf imkanı sağlanmıştır.'
   }

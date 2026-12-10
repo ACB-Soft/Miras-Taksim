@@ -28,6 +28,8 @@ import {
   Calculator,
   ArrowRight,
   Shield,
+  UserCheck,
+  Coins,
 } from 'lucide-react';
 
 interface HeirManagementProps {
@@ -53,6 +55,7 @@ interface HeirFormData {
   kolIciPayOrani: string;
   hisseOrani: string;
   sadeceNakitIstiyor?: boolean;
+  createNewBranch?: boolean;
 }
 
 export const HeirManagement: React.FC<HeirManagementProps> = ({
@@ -94,6 +97,12 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
 
   // Branch Edit Modal State
   const [editingBranch, setEditingBranch] = useState<HeirBranch | null>(null);
+  const [feedbackBanner, setFeedbackBanner] = useState<{
+    type: 'success' | 'warning';
+    message: string;
+  } | null>(null);
+  const [confirmDeleteHeirId, setConfirmDeleteHeirId] = useState<string | null>(null);
+  const [confirmDeleteBranchId, setConfirmDeleteBranchId] = useState<string | null>(null);
 
   // Helper to get formatted generation label
   const getGenerationLabel = (kusak: number): string => {
@@ -122,6 +131,7 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
     kolIciPayOrani: initialRelativeShare,
     hisseOrani: initialNetShare,
     sadeceNakitIstiyor: false,
+    createNewBranch: false,
   });
 
   // Edit Heir Form Local State
@@ -152,34 +162,99 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
     return matchesSearch;
   });
 
-  // Open add modal pre-selecting a specific branch and calculating remaining share
-  const handleOpenAddForBranch = (branchId: string) => {
+  // Open add modal pre-selecting a specific branch and target generation
+  const handleOpenAddForBranch = (branchId: string, defaultKusak: number = 3) => {
     const br = branches.find((b) => b.id === branchId);
     const branchRoot = br?.kokHisseOrani || '1/3';
     const heirsInBranch = heirs.filter((h) => h.kokMurisKolId === branchId);
     const branchStats = calculateBranchInternalShares(heirsInBranch, branchRoot);
 
-    // If remaining share exists in branch, default to it, otherwise default to 1/2
-    let defaultRelative = '1/2';
-    const one = new Fraction(1);
-    const remaining = one.sub(branchStats.totalInternalFraction);
-    if (remaining.valueOf() > 0 && remaining.valueOf() <= 1) {
-      defaultRelative = remaining.toFraction(true);
+    let defaultRelative = defaultKusak === 2 ? '1/1' : '1/2';
+    if (defaultKusak >= 3) {
+      const one = new Fraction(1);
+      const remaining = one.sub(branchStats.totalInternalFraction);
+      if (remaining.equals(one)) {
+        defaultRelative = '1/1';
+      } else if (remaining.valueOf() > 0 && remaining.valueOf() < 1) {
+        defaultRelative = remaining.toFraction(true);
+      }
     }
 
     const calculatedNet = calculateNetShareFromRelative(branchRoot, defaultRelative);
+    const allBranchesHaveHeirs =
+      branches.length > 0 &&
+      branches.every((b) => heirs.some((h) => h.kokMurisKolId === b.id));
 
     setFormData({
       adSoyad: '',
       tcKimlik: '',
       telefon: '',
-      kusak: 3,
+      kusak: defaultKusak,
       kokMurisKolId: branchId,
-      calcMode: 'relative',
+      calcMode: defaultKusak === 2 ? 'direct' : 'relative',
       kolIciPayOrani: defaultRelative,
       hisseOrani: calculatedNet,
+      sadeceNakitIstiyor: false,
+      createNewBranch: defaultKusak === 2 && allBranchesHaveHeirs,
     });
     setIsAddModalOpen(true);
+  };
+
+  // Promote a single 2. Kuşak branch directly as a terminal heir (no 3. Kuşak needed)
+  const handlePromoteBranchAsDirectHeir = (branch: HeirBranch) => {
+    const existing = heirs.filter((h) => h.kokMurisKolId === branch.id);
+    if (existing.length > 0) {
+      setFeedbackBanner({
+        type: 'warning',
+        message: `${branch.adSoyad} kolunda zaten kayıtlı mirasçı bulunmaktadır.`,
+      });
+      return;
+    }
+
+    const rootShare = branch.kokHisseOrani?.trim() || '1/3';
+    const newHeir: Heir = {
+      id: 'h_' + Math.random().toString(36).substring(2, 9),
+      adSoyad: branch.adSoyad.trim() || '2. Kuşak Malik',
+      tcKimlik: '',
+      telefon: '',
+      kusak: 2,
+      kokMurisKolId: branch.id,
+      kolIciPayOrani: '1/1',
+      hisseOrani: rootShare,
+      sadeceNakitIstiyor: false,
+    };
+
+    onUpdateHeirs([...heirs, newHeir]);
+    setFeedbackBanner({
+      type: 'success',
+      message: `${branch.adSoyad} doğrudan 2. Kuşak mirasçı (malik) olarak eklendi.`,
+    });
+  };
+
+  // Promote all empty 2. Kuşak branches directly as terminal heirs
+  const handlePromoteAllEmptyBranchesToDirectHeirs = () => {
+    const emptyBranches = branches.filter(
+      (b) => !heirs.some((h) => h.kokMurisKolId === b.id)
+    );
+    if (emptyBranches.length === 0) return;
+
+    const promotedHeirs: Heir[] = emptyBranches.map((branch) => ({
+      id: 'h_' + Math.random().toString(36).substring(2, 9),
+      adSoyad: branch.adSoyad.trim() || '2. Kuşak Malik',
+      tcKimlik: '',
+      telefon: '',
+      kusak: 2,
+      kokMurisKolId: branch.id,
+      kolIciPayOrani: '1/1',
+      hisseOrani: branch.kokHisseOrani?.trim() || '1/3',
+      sadeceNakitIstiyor: false,
+    }));
+
+    onUpdateHeirs([...heirs, ...promotedHeirs]);
+    setFeedbackBanner({
+      type: 'success',
+      message: `${promotedHeirs.length} adet 2. Kuşak kolu alt kuşak olmaksızın doğrudan mirasçı olarak aktarıldı.`,
+    });
   };
 
   // When changing branch or relative share in Add Form
@@ -276,20 +351,73 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
     }));
   };
 
-  // Save New Heir
+  // Save New Heir (supports both terminal 2. Kuşak and 3.+ Kuşak)
   const handleCreateHeir = (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.adSoyad || !formData.hisseOrani) return;
 
+    const kusakNum = Number(formData.kusak) || 3;
+    const trimmedName = formData.adSoyad.trim();
+    const netShare = formData.hisseOrani.trim();
+
+    if (kusakNum === 2 && formData.createNewBranch) {
+      const nextIdx = branches.length + 1;
+      const newBranchId = `Kol-${nextIdx}-${Date.now().toString(36).slice(-3)}`;
+      const newBranch: HeirBranch = {
+        id: newBranchId,
+        adSoyad: trimmedName,
+        kokHisseOrani: netShare,
+      };
+      const newHeir: Heir = {
+        id: 'h_' + Math.random().toString(36).substring(2, 9),
+        adSoyad: trimmedName,
+        tcKimlik: formData.tcKimlik?.trim() || '',
+        telefon: formData.telefon?.trim() || '',
+        kusak: 2,
+        kokMurisKolId: newBranchId,
+        kolIciPayOrani: '1/1',
+        hisseOrani: netShare,
+        sadeceNakitIstiyor: !!formData.sadeceNakitIstiyor,
+      };
+      onUpdateBranches([...branches, newBranch]);
+      onUpdateHeirs([...heirs, newHeir]);
+      setIsAddModalOpen(false);
+      setFeedbackBanner({
+        type: 'success',
+        message: `${trimmedName} yeni 2. Kuşak kolu ve doğrudan mirasçı olarak eklendi.`,
+      });
+      return;
+    }
+
+    const targetBranchId = formData.kokMurisKolId || branches[0]?.id || 'Kol-1';
+    const targetBranch = branches.find((b) => b.id === targetBranchId);
+    const branchHasHeirs = heirs.some((h) => h.kokMurisKolId === targetBranchId);
+
+    // If adding a direct 2. Kuşak heir to an empty branch with generic placeholder name, sync branch name & root share
+    if (kusakNum === 2 && targetBranch && !branchHasHeirs) {
+      const isGenericName = /^\d+\.\s*Veraset Kolu$/i.test(targetBranch.adSoyad.trim());
+      const updatedBranches = branches.map((b) =>
+        b.id === targetBranchId
+          ? {
+              ...b,
+              adSoyad: isGenericName ? trimmedName : b.adSoyad,
+              kokHisseOrani:
+                formData.calcMode === 'direct' ? netShare : b.kokHisseOrani,
+            }
+          : b
+      );
+      onUpdateBranches(updatedBranches);
+    }
+
     const newHeir: Heir = {
       id: 'h_' + Math.random().toString(36).substring(2, 9),
-      adSoyad: formData.adSoyad.trim(),
+      adSoyad: trimmedName,
       tcKimlik: formData.tcKimlik?.trim() || '',
       telefon: formData.telefon?.trim() || '',
-      kusak: Number(formData.kusak) || 3,
-      kokMurisKolId: formData.kokMurisKolId || branches[0]?.id || 'Kol-1',
-      kolIciPayOrani: formData.kolIciPayOrani.trim(),
-      hisseOrani: formData.hisseOrani.trim(),
+      kusak: kusakNum,
+      kokMurisKolId: targetBranchId,
+      kolIciPayOrani: kusakNum === 2 ? '1/1' : formData.kolIciPayOrani.trim(),
+      hisseOrani: netShare,
       sadeceNakitIstiyor: !!formData.sadeceNakitIstiyor,
     };
 
@@ -302,6 +430,25 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
     e.preventDefault();
     if (!editingHeir) return;
 
+    const nextKusak = Number(editFormData.kusak) || 3;
+    const nextBranchId = editFormData.kokMurisKolId;
+    const nextNet = editFormData.hisseOrani.trim();
+    const nextRel = nextKusak === 2 ? '1/1' : editFormData.kolIciPayOrani.trim();
+
+    // If this is a sole direct 2. Kuşak heir on the branch and root share changed directly, keep branch in sync
+    const branchHeirsCount = heirs.filter((h) => h.kokMurisKolId === nextBranchId).length;
+    if (nextKusak === 2 && branchHeirsCount === 1) {
+      const updatedBranches = branches.map((b) =>
+        b.id === nextBranchId
+          ? {
+              ...b,
+              kokHisseOrani: nextNet,
+            }
+          : b
+      );
+      onUpdateBranches(updatedBranches);
+    }
+
     const updated = heirs.map((h) =>
       h.id === editingHeir.id
         ? {
@@ -309,10 +456,10 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
             adSoyad: editFormData.adSoyad.trim(),
             tcKimlik: editFormData.tcKimlik?.trim() || '',
             telefon: editFormData.telefon?.trim() || '',
-            kusak: Number(editFormData.kusak) || 3,
-            kokMurisKolId: editFormData.kokMurisKolId,
-            kolIciPayOrani: editFormData.kolIciPayOrani.trim(),
-            hisseOrani: editFormData.hisseOrani.trim(),
+            kusak: nextKusak,
+            kokMurisKolId: nextBranchId,
+            kolIciPayOrani: nextRel,
+            hisseOrani: nextNet,
             sadeceNakitIstiyor: !!editFormData.sadeceNakitIstiyor,
           }
         : h
@@ -323,20 +470,30 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
 
   // Delete Heir
   const handleDeleteHeir = (id: string) => {
-    if (confirm('Bu mirasçıyı silmek istediğinizden emin misiniz?')) {
-      onUpdateHeirs(heirs.filter((h) => h.id !== id));
-    }
+    onUpdateHeirs(heirs.filter((h) => h.id !== id));
+    setConfirmDeleteHeirId(null);
   };
 
   // Add a new branch (Veraset Kolu)
   const handleAddBranch = () => {
     const bNum = branches.length + 1;
+    const usedFraction = branches.reduce(
+      (sum, b) => sum.add(parseFraction(b.kokHisseOrani)),
+      new Fraction(0)
+    );
+    const remaining = new Fraction(1).sub(usedFraction);
+    const defaultRoot =
+      remaining.valueOf() > 0 && remaining.valueOf() <= 1
+        ? remaining.toFraction(true)
+        : '1/3';
+
     const newBranch: HeirBranch = {
-      id: `Kol-${bNum}`,
+      id: `Kol-${bNum}-${Date.now().toString(36).slice(-3)}`,
       adSoyad: `${bNum}. Veraset Kolu`,
-      kokHisseOrani: '1/3',
+      kokHisseOrani: defaultRoot,
     };
     onUpdateBranches([...branches, newBranch]);
+    setConfirmDeleteBranchId(null);
   };
 
   // Save Branch Edit (both name and root fraction)
@@ -353,12 +510,15 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
   const handleDeleteBranch = (branchId: string) => {
     const heirsInBranch = heirs.filter((h) => h.kokMurisKolId === branchId);
     if (heirsInBranch.length > 0) {
-      alert(`Bu kolda ${heirsInBranch.length} kayıtlı mirasçı bulunmaktadır. Önce mirasçıları silmeli veya başka kola taşımalısınız.`);
+      setFeedbackBanner({
+        type: 'warning',
+        message: `Bu kolda ${heirsInBranch.length} kayıtlı mirasçı bulunmaktadır. Önce mirasçıları silmeli veya başka kola taşımalısınız.`,
+      });
+      setConfirmDeleteBranchId(null);
       return;
     }
-    if (confirm('Bu veraset kolunu silmek istediğinizden emin misiniz?')) {
-      onUpdateBranches(branches.filter((b) => b.id !== branchId));
-    }
+    onUpdateBranches(branches.filter((b) => b.id !== branchId));
+    setConfirmDeleteBranchId(null);
   };
 
   // Save Root Owner Info
@@ -389,7 +549,7 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
             Mirasçı Soyağacı ve Kademeli Hisse Matrisi
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            1. Kuşaktan 2. Kuşak veraset kollarına ve sonraki kuşaklara intikal eden hisseleri kademeli matematiksel çarpımla otomatik hesaplayın.
+            1. Kuşaktan doğrudan 2. Kuşak mirasçılara veya daha alt kuşaklara (3., 4. kuşak...) intikal eden hisseleri yönetin. Her senaryo 3. Kuşağa devam etmek zorunda değildir.
           </p>
         </div>
 
@@ -449,6 +609,26 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
         </div>
       </div>
 
+      {/* Inline Feedback Banner */}
+      {feedbackBanner && (
+        <div
+          className={`p-3.5 rounded-xl border flex items-center justify-between gap-3 text-xs ${
+            feedbackBanner.type === 'success'
+              ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
+              : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200'
+          }`}
+        >
+          <span className="font-medium">{feedbackBanner.message}</span>
+          <button
+            type="button"
+            onClick={() => setFeedbackBanner(null)}
+            className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* Fraction Status Banner */}
       <div
         className={`p-4 rounded-xl border flex flex-col md:flex-row items-start md:items-center justify-between gap-4 text-xs ${
@@ -488,6 +668,29 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Direct 2. Kuşak Promotion Banner when empty branches exist */}
+      {branches.some((b) => !heirs.some((h) => h.kokMurisKolId === b.id)) && (
+        <div className="p-4 rounded-xl border border-blue-200 dark:border-blue-900 bg-blue-50/70 dark:bg-blue-950/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
+          <div className="space-y-0.5">
+            <div className="font-bold text-blue-950 dark:text-blue-200 flex items-center gap-1.5">
+              <UserCheck className="w-4 h-4 text-blue-600 shrink-0" />
+              Senaryo 2. Kuşakta Bitiyor mu? (Alt Kuşak Zorunlu Değil)
+            </div>
+            <p className="text-[11px] text-blue-800/90 dark:text-blue-300/90">
+              3. Kuşak alt mirasçı girmek zorunda değilsiniz. Henüz mirasçı atanmamış 2. Kuşak kollarını tek tıkla doğrudan mirasçı (malik) yaparak taksim ve noter aşamasına geçebilirsiniz.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handlePromoteAllEmptyBranchesToDirectHeirs}
+            className="shrink-0 flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition shadow-sm"
+          >
+            <UserCheck className="w-3.5 h-3.5" />
+            2. Kuşak Kollarını Doğrudan Mirasçı Yap
+          </button>
+        </div>
+      )}
 
       {/* Search Bar & Branch Action */}
       <div className="flex items-center justify-between gap-4">
@@ -603,13 +806,32 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
                             <Edit3 className="w-3.5 h-3.5" />
                           </button>
                           {branchHeirs.length === 0 && (
-                            <button
-                              onClick={() => handleDeleteBranch(branch.id)}
-                              className="text-slate-400 hover:text-red-500 p-1 transition"
-                              title="Bu boş veraset kolunu sil"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            confirmDeleteBranchId === branch.id ? (
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteBranch(branch.id)}
+                                  className="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-red-600 text-white hover:bg-red-700"
+                                >
+                                  Sil
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteBranchId(null)}
+                                  className="px-1.5 py-0.5 text-[10px] text-slate-500 hover:text-slate-700"
+                                >
+                                  İptal
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                onClick={() => setConfirmDeleteBranchId(branch.id)}
+                                className="text-slate-400 hover:text-red-500 p-1 transition"
+                                title="Bu boş veraset kolunu sil"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )
                           )}
                         </div>
                       </div>
@@ -618,9 +840,9 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
                         {branch.adSoyad}
                       </h3>
 
-                      {/* Branch Root Share Badge */}
+                      {/* Branch Root Share Indicator */}
                       <div className="mt-1 flex items-center justify-center gap-2">
-                        <span className="inline-flex items-center gap-1 text-[11px] font-mono font-bold px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                        <span className="inline-flex items-center gap-1 text-[11px] font-mono font-bold px-2 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
                           Kök Hisse: {branch.kokHisseOrani}
                           <span className="text-[10px] font-normal opacity-75">
                             (%{Math.round(parseFraction(branch.kokHisseOrani).valueOf() * 1000) / 10})
@@ -646,7 +868,9 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
                           {branchStats.isComplete ? (
                             <span className="text-emerald-600 dark:text-emerald-400 flex items-center justify-end gap-1">
                               <CheckCircle2 className="w-3 h-3" />
-                              Kol hissesi eksiksiz paylaştırıldı
+                              {branchHeirs.length === 1 && branchHeirs[0].kusak === 2
+                                ? 'Doğrudan 2. Kuşak malik olarak atandı'
+                                : 'Kol hissesi eksiksiz paylaştırıldı'}
                             </span>
                           ) : (
                             <span className="text-amber-600 dark:text-amber-400">
@@ -664,14 +888,38 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
                         </span>
                       </div>
 
-                      {/* Add heir to this branch button */}
-                      <button
-                        onClick={() => handleOpenAddForBranch(branch.id)}
-                        className="mt-3 w-full flex items-center justify-center gap-1.5 py-1.5 rounded-lg border border-dashed border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40 text-xs font-semibold transition"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        Bu Kola Mirasçı Ekle
-                      </button>
+                      {/* Branch Action Buttons */}
+                      {branchHeirs.length === 0 ? (
+                        <div className="mt-3 space-y-2">
+                          <button
+                            type="button"
+                            onClick={() => handlePromoteBranchAsDirectHeir(branch)}
+                            className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition"
+                          >
+                            <UserCheck className="w-3.5 h-3.5" />
+                            2. Kuşağı Doğrudan Mirasçı Yap
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenAddForBranch(branch.id, 3)}
+                            className="w-full flex items-center justify-center gap-1.5 py-1.5 rounded-lg border border-dashed border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40 text-xs font-semibold transition"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            Alt Kuşak Ekle (3. Kuşak+)
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenAddForBranch(branch.id, 3)}
+                          className="mt-3 w-full flex items-center justify-center gap-1.5 py-1.5 rounded-lg border border-dashed border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40 text-xs font-semibold transition"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          {branchHeirs.length === 1 && branchHeirs[0].kusak === 2
+                            ? 'İsteğe Bağlı: Alt Kuşak (3.+) Ekle'
+                            : 'Bu Kola Mirasçı Ekle'}
+                        </button>
+                      )}
                     </div>
 
                     {/* Connector line down to heirs */}
@@ -680,8 +928,8 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
                     {/* Heirs Cards under this branch */}
                     <div className="w-full space-y-3">
                       {branchHeirs.length === 0 ? (
-                        <div className="p-4 bg-white/60 dark:bg-slate-900/60 rounded-xl border border-dashed border-slate-200 dark:border-slate-800 text-center text-xs text-slate-400">
-                          Bu kolda henüz mirasçı bulunmuyor.
+                        <div className="p-4 bg-white/60 dark:bg-slate-900/60 rounded-xl border border-dashed border-slate-200 dark:border-slate-800 text-center text-[11px] text-slate-500 dark:text-slate-400">
+                          Alt kuşak girilmedi. Senaryo 2. kuşakta bitiyorsa yukarıdan bu kolu doğrudan mirasçı yapabilirsiniz.
                         </div>
                       ) : (
                         branchHeirs.map((heir) => {
@@ -696,6 +944,7 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
                                 <div>
                                   <span className="inline-block text-[10px] font-semibold text-slate-500 uppercase">
                                     {getGenerationLabel(heir.kusak)}
+                                    {heir.kusak === 2 ? ' · Son Malik' : ''}
                                   </span>
                                   <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100">
                                     {heir.adSoyad}
@@ -707,7 +956,8 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
                                   )}
                                   {heir.sadeceNakitIstiyor && (
                                     <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-semibold border border-emerald-200 dark:border-emerald-800 mt-1">
-                                      💵 Sadece Nakit İstiyor (Tapu Almaz)
+                                      <Coins className="w-3 h-3 shrink-0" />
+                                      Sadece Nakit İstiyor (Tapu Almaz)
                                     </span>
                                   )}
                                 </div>
@@ -720,13 +970,32 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
                                   >
                                     <Edit3 className="w-3.5 h-3.5" />
                                   </button>
-                                  <button
-                                    onClick={() => handleDeleteHeir(heir.id)}
-                                    className="p-1 text-slate-400 hover:text-red-600 transition"
-                                    title="Sil"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
+                                  {confirmDeleteHeirId === heir.id ? (
+                                    <div className="flex items-center gap-1">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteHeir(heir.id)}
+                                        className="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-red-600 text-white hover:bg-red-700"
+                                      >
+                                        Sil
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setConfirmDeleteHeirId(null)}
+                                        className="px-1 py-0.5 text-[10px] text-slate-500"
+                                      >
+                                        İptal
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <button
+                                      onClick={() => setConfirmDeleteHeirId(heir.id)}
+                                      className="p-1 text-slate-400 hover:text-red-600 transition"
+                                      title="Sil"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
                                 </div>
                               </div>
 
@@ -838,7 +1107,8 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
                           <div>{heir.adSoyad}</div>
                           {heir.sadeceNakitIstiyor && (
                             <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-semibold border border-emerald-200 dark:border-emerald-800 mt-0.5">
-                              💵 Sadece Nakit İstiyor
+                              <Coins className="w-3 h-3 shrink-0" />
+                              Sadece Nakit İstiyor
                             </span>
                           )}
                         </td>
@@ -880,13 +1150,32 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                           </button>
-                          <button
-                            onClick={() => handleDeleteHeir(heir.id)}
-                            className="p-1 text-slate-400 hover:text-red-600 transition"
-                            title="Sil"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          {confirmDeleteHeirId === heir.id ? (
+                            <span className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteHeir(heir.id)}
+                                className="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-red-600 text-white hover:bg-red-700"
+                              >
+                                Sil
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteHeirId(null)}
+                                className="px-1 py-0.5 text-[10px] text-slate-500"
+                              >
+                                İptal
+                              </button>
+                            </span>
+                          ) : (
+                            <button
+                              onClick={() => setConfirmDeleteHeirId(heir.id)}
+                              className="p-1 text-slate-400 hover:text-red-600 transition"
+                              title="Sil"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                         </td>
                       </tr>
                     );
@@ -1162,10 +1451,32 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
                 </label>
                 <select
                   value={formData.kusak}
-                  onChange={(e) => setFormData({ ...formData, kusak: Number(e.target.value) })}
+                  onChange={(e) => {
+                    const nextK = Number(e.target.value);
+                    const branchRoot = getBranchRootFraction(formData.kokMurisKolId);
+                    if (nextK === 2) {
+                      setFormData({
+                        ...formData,
+                        kusak: 2,
+                        calcMode: 'direct',
+                        kolIciPayOrani: '1/1',
+                        hisseOrani: branchRoot,
+                      });
+                    } else {
+                      const rel = formData.kolIciPayOrani === '1/1' ? '1/2' : formData.kolIciPayOrani;
+                      setFormData({
+                        ...formData,
+                        kusak: nextK,
+                        createNewBranch: false,
+                        calcMode: 'relative',
+                        kolIciPayOrani: rel,
+                        hisseOrani: calculateNetShareFromRelative(branchRoot, rel),
+                      });
+                    }
+                  }}
                   className="w-full mt-1 p-2 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800"
                 >
-                  <option value={2}>{getGenerationLabel(2)}</option>
+                  <option value={2}>{getGenerationLabel(2)} (Doğrudan Malik)</option>
                   <option value={3}>{getGenerationLabel(3)}</option>
                   <option value={4}>{getGenerationLabel(4)}</option>
                   <option value={5}>{getGenerationLabel(5)}</option>
@@ -1173,132 +1484,243 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
               </div>
             </div>
 
-            {/* Branch Selection */}
-            <div>
-              <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
-                Bağlı Olduğu Veraset Kolu
-              </label>
-              <select
-                value={formData.kokMurisKolId}
-                onChange={(e) => handleFormDataBranchChange(e.target.value)}
-                className="w-full mt-1 p-2 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold text-blue-700 dark:text-blue-400"
-              >
-                {branches.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.adSoyad} (Kök Hisse: {b.kokHisseOrani})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Kademeli Hisse Giriş ve Canlı Hesaplama Kartı */}
-            <div className="p-3.5 rounded-xl bg-blue-50/60 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-blue-900 dark:text-blue-200 flex items-center gap-1.5">
-                  <Calculator className="w-3.5 h-3.5 text-blue-600" />
-                  Kademeli Hisse Çarpımı
-                </span>
-                <div className="flex items-center gap-1.5 text-[10px]">
-                  <button
-                    type="button"
-                    onClick={() => setFormData({ ...formData, calcMode: 'relative' })}
-                    className={`px-2 py-0.5 rounded font-medium transition ${
-                      formData.calcMode === 'relative'
-                        ? 'bg-blue-600 text-white'
-                        : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                    }`}
-                  >
-                    Koldaki Payı Gir
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setFormData({ ...formData, calcMode: 'direct' })}
-                    className={`px-2 py-0.5 rounded font-medium transition ${
-                      formData.calcMode === 'direct'
-                        ? 'bg-blue-600 text-white'
-                        : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                    }`}
-                  >
-                    Doğrudan Net Hisse Gir
-                  </button>
+            {formData.kusak === 2 ? (
+              <div className="p-3.5 rounded-xl bg-blue-50/60 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 space-y-3">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-[11px] font-bold text-blue-900 dark:text-blue-200 flex items-center gap-1.5">
+                    <UserCheck className="w-3.5 h-3.5 text-blue-600" />
+                    2. Kuşak Doğrudan Mirasçı Ayarı
+                  </span>
+                  <div className="flex items-center gap-1.5 text-[10px]">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setFormData({
+                          ...formData,
+                          createNewBranch: false,
+                          kolIciPayOrani: '1/1',
+                          hisseOrani: getBranchRootFraction(formData.kokMurisKolId),
+                        })
+                      }
+                      className={`px-2 py-0.5 rounded font-medium transition ${
+                        !formData.createNewBranch
+                          ? 'bg-blue-600 text-white'
+                          : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      Mevcut Kola Bağla
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setFormData({
+                          ...formData,
+                          createNewBranch: true,
+                          kolIciPayOrani: '1/1',
+                        })
+                      }
+                      className={`px-2 py-0.5 rounded font-medium transition ${
+                        formData.createNewBranch
+                          ? 'bg-blue-600 text-white'
+                          : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      Yeni 2. Kuşak Kolu Aç
+                    </button>
+                  </div>
                 </div>
-              </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                {formData.calcMode === 'relative' ? (
-                  <>
-                    <div>
-                      <label className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 block">
-                        Koldaki Miras Payı (Kesir)
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="Örn: 1/2, 1/3, 2/5"
-                        value={formData.kolIciPayOrani}
-                        onChange={(e) => handleFormDataRelativeShareChange(e.target.value)}
-                        className="w-full mt-1 p-2 text-xs rounded border border-blue-300 dark:border-blue-700 bg-white dark:bg-slate-900 font-mono font-bold text-blue-800 dark:text-blue-200"
-                        required
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 block">
-                        Otomatik Net Tapu Hissesi
-                      </label>
-                      <div className="w-full mt-1 p-2 text-xs rounded border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 font-mono font-extrabold text-emerald-800 dark:text-emerald-200 flex items-center justify-between">
-                        <span>{formData.hisseOrani || '-'}</span>
-                        <span className="text-[10px] opacity-75">
-                          (%{Math.round(parseFraction(formData.hisseOrani).valueOf() * 10000) / 100})
-                        </span>
-                      </div>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div>
-                      <label className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 block">
-                        Doğrudan Net Tapu Hissesi
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="Örn: 1/6, 1/9, 3/72"
-                        value={formData.hisseOrani}
-                        onChange={(e) => handleFormDataDirectNetShareChange(e.target.value)}
-                        className="w-full mt-1 p-2 text-xs rounded border border-blue-300 dark:border-blue-700 bg-white dark:bg-slate-900 font-mono font-bold text-blue-800 dark:text-blue-200"
-                        required
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 block">
-                        Türetilen Koldaki Payı
-                      </label>
-                      <div className="w-full mt-1 p-2 text-xs rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono font-bold text-slate-800 dark:text-slate-200">
-                        {formData.kolIciPayOrani || '-'}
-                      </div>
-                    </div>
-                  </>
+                {!formData.createNewBranch && (
+                  <div>
+                    <label className="text-[10px] font-semibold text-slate-600 dark:text-slate-400">
+                      Bağlı Olduğu 2. Kuşak Veraset Kolu
+                    </label>
+                    <select
+                      value={formData.kokMurisKolId}
+                      onChange={(e) => {
+                        const bId = e.target.value;
+                        const root = getBranchRootFraction(bId);
+                        setFormData({
+                          ...formData,
+                          kokMurisKolId: bId,
+                          kolIciPayOrani: '1/1',
+                          hisseOrani: root,
+                        });
+                      }}
+                      className="w-full mt-1 p-2 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-bold text-blue-700 dark:text-blue-400"
+                    >
+                      {branches.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.adSoyad} (Kök Hisse: {b.kokHisseOrani})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 )}
-              </div>
 
-              {/* Real-time Math Multiplication Box */}
-              <div className="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-blue-100 dark:border-blue-950 flex items-center justify-between text-xs font-mono">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="text-slate-500 font-sans text-[11px]">Koldan Gelen:</span>
-                  <span className="font-bold text-slate-800 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded">
-                    {getBranchRootFraction(formData.kokMurisKolId)}
-                  </span>
-                  <span className="text-slate-400 font-bold">×</span>
-                  <span className="text-slate-500 font-sans text-[11px]">Koldaki Pay:</span>
-                  <span className="font-bold text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950 px-2 py-0.5 rounded">
-                    {formData.kolIciPayOrani || '1/1'}
-                  </span>
-                  <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
-                  <span className="text-slate-500 font-sans text-[11px]">Net Tapu Payı:</span>
-                  <span className="font-extrabold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950 px-2.5 py-0.5 rounded">
-                    {formData.hisseOrani}
-                  </span>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 block">
+                      Doğrudan Miras Hisse Oranı (Kesir)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Örn: 1/2, 1/3, 1/4"
+                      value={formData.hisseOrani}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          kolIciPayOrani: '1/1',
+                          hisseOrani: e.target.value,
+                        })
+                      }
+                      className="w-full mt-1 p-2 text-xs rounded border border-blue-300 dark:border-blue-700 bg-white dark:bg-slate-900 font-mono font-bold text-blue-800 dark:text-blue-200"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 block">
+                      Net Portföy Payı
+                    </label>
+                    <div className="w-full mt-1 p-2 text-xs rounded border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 font-mono font-extrabold text-emerald-800 dark:text-emerald-200 flex items-center justify-between">
+                      <span>{formData.hisseOrani || '-'}</span>
+                      <span className="text-[10px] opacity-75">
+                        (%{Math.round(parseFraction(formData.hisseOrani).valueOf() * 10000) / 100})
+                      </span>
+                    </div>
+                  </div>
                 </div>
               </div>
-            </div>
+            ) : (
+              <>
+                {/* Branch Selection */}
+                <div>
+                  <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+                    Bağlı Olduğu Veraset Kolu
+                  </label>
+                  <select
+                    value={formData.kokMurisKolId}
+                    onChange={(e) => handleFormDataBranchChange(e.target.value)}
+                    className="w-full mt-1 p-2 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-bold text-blue-700 dark:text-blue-400"
+                  >
+                    {branches.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.adSoyad} (Kök Hisse: {b.kokHisseOrani})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Kademeli Hisse Giriş ve Canlı Hesaplama Kartı */}
+                <div className="p-3.5 rounded-xl bg-blue-50/60 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-blue-900 dark:text-blue-200 flex items-center gap-1.5">
+                      <Calculator className="w-3.5 h-3.5 text-blue-600" />
+                      Kademeli Hisse Çarpımı
+                    </span>
+                    <div className="flex items-center gap-1.5 text-[10px]">
+                      <button
+                        type="button"
+                        onClick={() => setFormData({ ...formData, calcMode: 'relative' })}
+                        className={`px-2 py-0.5 rounded font-medium transition ${
+                          formData.calcMode === 'relative'
+                            ? 'bg-blue-600 text-white'
+                            : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        Koldaki Payı Gir
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFormData({ ...formData, calcMode: 'direct' })}
+                        className={`px-2 py-0.5 rounded font-medium transition ${
+                          formData.calcMode === 'direct'
+                            ? 'bg-blue-600 text-white'
+                            : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        Doğrudan Net Hisse Gir
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    {formData.calcMode === 'relative' ? (
+                      <>
+                        <div>
+                          <label className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 block">
+                            Koldaki Miras Payı (Kesir)
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="Örn: 1/2, 1/3, 2/5"
+                            value={formData.kolIciPayOrani}
+                            onChange={(e) => handleFormDataRelativeShareChange(e.target.value)}
+                            className="w-full mt-1 p-2 text-xs rounded border border-blue-300 dark:border-blue-700 bg-white dark:bg-slate-900 font-mono font-bold text-blue-800 dark:text-blue-200"
+                            required
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 block">
+                            Otomatik Net Tapu Hissesi
+                          </label>
+                          <div className="w-full mt-1 p-2 text-xs rounded border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 font-mono font-extrabold text-emerald-800 dark:text-emerald-200 flex items-center justify-between">
+                            <span>{formData.hisseOrani || '-'}</span>
+                            <span className="text-[10px] opacity-75">
+                              (%{Math.round(parseFraction(formData.hisseOrani).valueOf() * 10000) / 100})
+                            </span>
+                          </div>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div>
+                          <label className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 block">
+                            Doğrudan Net Tapu Hissesi
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="Örn: 1/6, 1/9, 3/72"
+                            value={formData.hisseOrani}
+                            onChange={(e) => handleFormDataDirectNetShareChange(e.target.value)}
+                            className="w-full mt-1 p-2 text-xs rounded border border-blue-300 dark:border-blue-700 bg-white dark:bg-slate-900 font-mono font-bold text-blue-800 dark:text-blue-200"
+                            required
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 block">
+                            Türetilen Koldaki Payı
+                          </label>
+                          <div className="w-full mt-1 p-2 text-xs rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono font-bold text-slate-800 dark:text-slate-200">
+                            {formData.kolIciPayOrani || '-'}
+                          </div>
+                        </div>
+                      </>
+                    )}
+                  </div>
+
+                  {/* Real-time Math Multiplication Box */}
+                  <div className="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-blue-100 dark:border-blue-950 flex items-center justify-between text-xs font-mono">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-slate-500 font-sans text-[11px]">Koldan Gelen:</span>
+                      <span className="font-bold text-slate-800 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded">
+                        {getBranchRootFraction(formData.kokMurisKolId)}
+                      </span>
+                      <span className="text-slate-400 font-bold">×</span>
+                      <span className="text-slate-500 font-sans text-[11px]">Koldaki Pay:</span>
+                      <span className="font-bold text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950 px-2 py-0.5 rounded">
+                        {formData.kolIciPayOrani || '1/1'}
+                      </span>
+                      <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
+                      <span className="text-slate-500 font-sans text-[11px]">Net Tapu Payı:</span>
+                      <span className="font-extrabold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950 px-2.5 py-0.5 rounded">
+                        {formData.hisseOrani}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
 
             {/* Sadece Nakit İstiyor mu Checkbox */}
             <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 flex items-start gap-3">
@@ -1392,10 +1814,25 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
                 </label>
                 <select
                   value={editFormData.kusak}
-                  onChange={(e) => setEditFormData({ ...editFormData, kusak: Number(e.target.value) })}
+                  onChange={(e) => {
+                    const nextK = Number(e.target.value);
+                    if (nextK === 2) {
+                      setEditFormData({
+                        ...editFormData,
+                        kusak: 2,
+                        calcMode: 'direct',
+                        kolIciPayOrani: '1/1',
+                      });
+                    } else {
+                      setEditFormData({
+                        ...editFormData,
+                        kusak: nextK,
+                      });
+                    }
+                  }}
                   className="w-full mt-1 p-2 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800"
                 >
-                  <option value={2}>{getGenerationLabel(2)}</option>
+                  <option value={2}>{getGenerationLabel(2)} (Doğrudan Malik)</option>
                   <option value={3}>{getGenerationLabel(3)}</option>
                   <option value={4}>{getGenerationLabel(4)}</option>
                   <option value={5}>{getGenerationLabel(5)}</option>
@@ -1421,114 +1858,157 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
               </select>
             </div>
 
-            {/* Kademeli Hisse Giriş ve Canlı Hesaplama Kartı */}
-            <div className="p-3.5 rounded-xl bg-blue-50/60 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold text-blue-900 dark:text-blue-200 flex items-center gap-1.5">
-                  <Calculator className="w-3.5 h-3.5 text-blue-600" />
-                  Kademeli Hisse Çarpımı
-                </span>
-                <div className="flex items-center gap-1.5 text-[10px]">
-                  <button
-                    type="button"
-                    onClick={() => setEditFormData({ ...editFormData, calcMode: 'relative' })}
-                    className={`px-2 py-0.5 rounded font-medium transition ${
-                      editFormData.calcMode === 'relative'
-                        ? 'bg-blue-600 text-white'
-                        : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                    }`}
-                  >
-                    Koldaki Payı Gir
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setEditFormData({ ...editFormData, calcMode: 'direct' })}
-                    className={`px-2 py-0.5 rounded font-medium transition ${
-                      editFormData.calcMode === 'direct'
-                        ? 'bg-blue-600 text-white'
-                        : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                    }`}
-                  >
-                    Doğrudan Net Hisse Gir
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                {editFormData.calcMode === 'relative' ? (
-                  <>
-                    <div>
-                      <label className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 block">
-                        Koldaki Miras Payı (Kesir)
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="Örn: 1/2, 1/3, 2/5"
-                        value={editFormData.kolIciPayOrani}
-                        onChange={(e) => handleEditRelativeShareChange(e.target.value)}
-                        className="w-full mt-1 p-2 text-xs rounded border border-blue-300 dark:border-blue-700 bg-white dark:bg-slate-900 font-mono font-bold text-blue-800 dark:text-blue-200"
-                        required
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 block">
-                        Otomatik Net Tapu Hissesi
-                      </label>
-                      <div className="w-full mt-1 p-2 text-xs rounded border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 font-mono font-extrabold text-emerald-800 dark:text-emerald-200 flex items-center justify-between">
-                        <span>{editFormData.hisseOrani || '-'}</span>
-                        <span className="text-[10px] opacity-75">
-                          (%{Math.round(parseFraction(editFormData.hisseOrani).valueOf() * 10000) / 100})
-                        </span>
-                      </div>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div>
-                      <label className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 block">
-                        Doğrudan Net Tapu Hissesi
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="Örn: 1/6, 1/9, 3/72"
-                        value={editFormData.hisseOrani}
-                        onChange={(e) => handleEditDirectNetShareChange(e.target.value)}
-                        className="w-full mt-1 p-2 text-xs rounded border border-blue-300 dark:border-blue-700 bg-white dark:bg-slate-900 font-mono font-bold text-blue-800 dark:text-blue-200"
-                        required
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 block">
-                        Türetilen Koldaki Payı
-                      </label>
-                      <div className="w-full mt-1 p-2 text-xs rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono font-bold text-slate-800 dark:text-slate-200">
-                        {editFormData.kolIciPayOrani || '-'}
-                      </div>
-                    </div>
-                  </>
-                )}
-              </div>
-
-              {/* Real-time Math Multiplication Box */}
-              <div className="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-blue-100 dark:border-blue-950 flex items-center justify-between text-xs font-mono">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="text-slate-500 font-sans text-[11px]">Koldan Gelen:</span>
-                  <span className="font-bold text-slate-800 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded">
-                    {getBranchRootFraction(editFormData.kokMurisKolId)}
-                  </span>
-                  <span className="text-slate-400 font-bold">×</span>
-                  <span className="text-slate-500 font-sans text-[11px]">Koldaki Pay:</span>
-                  <span className="font-bold text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950 px-2 py-0.5 rounded">
-                    {editFormData.kolIciPayOrani || '1/1'}
-                  </span>
-                  <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
-                  <span className="text-slate-500 font-sans text-[11px]">Net Tapu Payı:</span>
-                  <span className="font-extrabold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950 px-2.5 py-0.5 rounded">
-                    {editFormData.hisseOrani}
+            {editFormData.kusak === 2 ? (
+              <div className="p-3.5 rounded-xl bg-blue-50/60 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-blue-900 dark:text-blue-200 flex items-center gap-1.5">
+                    <UserCheck className="w-3.5 h-3.5 text-blue-600" />
+                    2. Kuşak Doğrudan Malik Hisse Payı
                   </span>
                 </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 block">
+                      Doğrudan Net Tapu Hissesi (Kesir)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Örn: 1/2, 1/3, 1/4"
+                      value={editFormData.hisseOrani}
+                      onChange={(e) =>
+                        setEditFormData({
+                          ...editFormData,
+                          kolIciPayOrani: '1/1',
+                          hisseOrani: e.target.value,
+                        })
+                      }
+                      className="w-full mt-1 p-2 text-xs rounded border border-blue-300 dark:border-blue-700 bg-white dark:bg-slate-900 font-mono font-bold text-blue-800 dark:text-blue-200"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 block">
+                      Net Portföy Payı
+                    </label>
+                    <div className="w-full mt-1 p-2 text-xs rounded border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 font-mono font-extrabold text-emerald-800 dark:text-emerald-200 flex items-center justify-between">
+                      <span>{editFormData.hisseOrani || '-'}</span>
+                      <span className="text-[10px] opacity-75">
+                        (%{Math.round(parseFraction(editFormData.hisseOrani).valueOf() * 10000) / 100})
+                      </span>
+                    </div>
+                  </div>
+                </div>
               </div>
-            </div>
+            ) : (
+              /* Kademeli Hisse Giriş ve Canlı Hesaplama Kartı */
+              <div className="p-3.5 rounded-xl bg-blue-50/60 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-blue-900 dark:text-blue-200 flex items-center gap-1.5">
+                    <Calculator className="w-3.5 h-3.5 text-blue-600" />
+                    Kademeli Hisse Çarpımı
+                  </span>
+                  <div className="flex items-center gap-1.5 text-[10px]">
+                    <button
+                      type="button"
+                      onClick={() => setEditFormData({ ...editFormData, calcMode: 'relative' })}
+                      className={`px-2 py-0.5 rounded font-medium transition ${
+                        editFormData.calcMode === 'relative'
+                          ? 'bg-blue-600 text-white'
+                          : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      Koldaki Payı Gir
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditFormData({ ...editFormData, calcMode: 'direct' })}
+                      className={`px-2 py-0.5 rounded font-medium transition ${
+                        editFormData.calcMode === 'direct'
+                          ? 'bg-blue-600 text-white'
+                          : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      Doğrudan Net Hisse Gir
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  {editFormData.calcMode === 'relative' ? (
+                    <>
+                      <div>
+                        <label className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 block">
+                          Koldaki Miras Payı (Kesir)
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Örn: 1/2, 1/3, 2/5"
+                          value={editFormData.kolIciPayOrani}
+                          onChange={(e) => handleEditRelativeShareChange(e.target.value)}
+                          className="w-full mt-1 p-2 text-xs rounded border border-blue-300 dark:border-blue-700 bg-white dark:bg-slate-900 font-mono font-bold text-blue-800 dark:text-blue-200"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 block">
+                          Otomatik Net Tapu Hissesi
+                        </label>
+                        <div className="w-full mt-1 p-2 text-xs rounded border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 font-mono font-extrabold text-emerald-800 dark:text-emerald-200 flex items-center justify-between">
+                          <span>{editFormData.hisseOrani || '-'}</span>
+                          <span className="text-[10px] opacity-75">
+                            (%{Math.round(parseFraction(editFormData.hisseOrani).valueOf() * 10000) / 100})
+                          </span>
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div>
+                        <label className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 block">
+                          Doğrudan Net Tapu Hissesi
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Örn: 1/6, 1/9, 3/72"
+                          value={editFormData.hisseOrani}
+                          onChange={(e) => handleEditDirectNetShareChange(e.target.value)}
+                          className="w-full mt-1 p-2 text-xs rounded border border-blue-300 dark:border-blue-700 bg-white dark:bg-slate-900 font-mono font-bold text-blue-800 dark:text-blue-200"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 block">
+                          Türetilen Koldaki Payı
+                        </label>
+                        <div className="w-full mt-1 p-2 text-xs rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono font-bold text-slate-800 dark:text-slate-200">
+                          {editFormData.kolIciPayOrani || '-'}
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
+
+                {/* Real-time Math Multiplication Box */}
+                <div className="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-blue-100 dark:border-blue-950 flex items-center justify-between text-xs font-mono">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-slate-500 font-sans text-[11px]">Koldan Gelen:</span>
+                    <span className="font-bold text-slate-800 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded">
+                      {getBranchRootFraction(editFormData.kokMurisKolId)}
+                    </span>
+                    <span className="text-slate-400 font-bold">×</span>
+                    <span className="text-slate-500 font-sans text-[11px]">Koldaki Pay:</span>
+                    <span className="font-bold text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950 px-2 py-0.5 rounded">
+                      {editFormData.kolIciPayOrani || '1/1'}
+                    </span>
+                    <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
+                    <span className="text-slate-500 font-sans text-[11px]">Net Tapu Payı:</span>
+                    <span className="font-extrabold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950 px-2.5 py-0.5 rounded">
+                      {editFormData.hisseOrani}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* Sadece Nakit İstiyor mu Checkbox */}
             <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 flex items-start gap-3">

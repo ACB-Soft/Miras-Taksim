@@ -36,7 +36,7 @@ Aşağıda miras intikaline konu taşınmazlar, mirasçılar ve yapılan matemat
 UYARI VE KESİN KURAL: Hiçbir çıktında, analizinde veya başlığında "resmi" sözcüğünü KESİNLİKLE KULLANMA. Mirasçılar arasında özel hukuk sözleşmesi, mutabakat metni ve ön protokol esas alınmalıdır.
 
 === VERİLER ===
-Taksim Modu: ${scenarioMode === 'pure_independent' ? 'Tam Müstakil Taksim (Her parsele tek malik)' : 'Kardeş Ortaklı Taksim (Aynı koldaki kardeşler gerekirse ortak)'}
+Taksim Modu: ${scenarioMode === 'pure_independent' ? 'Tam Müstakil Taksim (Her parsele tek malik)' : 'Veraset Kolu Ortaklı Taksim (Aynı koldaki paydaşlar gerekirse ortak)'}
 Toplam Parsel Sayısı: ${parcels.length}
 Toplam Mirasçı Sayısı: ${heirs.length}
 
@@ -51,7 +51,7 @@ ${equalizationData ? JSON.stringify(equalizationData, null, 2) : 'Hesaplanan da�
 
 Lütfen aşağıdaki başlıklar altında Markdown formatında Türkçe detaylı, yapıcı ve tarafsız bir Taksim Değerlendirme Raporu oluştur:
 1. Dağıtım Adaleti ve Hak Dengesi Analizi (Mirasçıların hak edişleri ile aldıkları taşınmazların orantısı)
-2. Kök Mirasçılar (Kardeş Kolları) Bazında Coğrafi ve Mülkiyet Bütünlüğü (Aynı koldan gelenlerin parsel yakınlıkları ve paydaşlık mantığı)
+2. Kök Mirasçılar (2. Kuşak ve Varsa Alt Kuşaklar) Bazında Coğrafi ve Mülkiyet Bütünlüğü (Koldan gelen paydaşlık ve mülkiyet bütünlüğü mantığı)
 3. İvaz (Nakit Denkleştirme) Süreci ve Ödeme Güvenliği Önerileri (Borçlu ve alacaklıların mahsuplaşma ve ödeme takvimi)
 4. Aile İçi Uzlaşma ve Noter Süreci Tavsiyeleri (Şarta bağlı vekalet ve ön mutabakat zaptının imza aşamaları)
 5. Varsa Çekişme Riski Taşıyan Noktalar ve Çözüm Yolları

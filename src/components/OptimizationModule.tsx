@@ -6,7 +6,7 @@ import {
   assignParcelToHeir,
   assignParcelToBranch,
 } from '../utils/binPacking';
-import { formatCurrency, formatArea, parseFraction } from '../utils/fractionEngine';
+import { formatCurrency, formatArea, parseFraction, computeHeirEntitlements } from '../utils/fractionEngine';
 import {
   Scale,
   Sparkles,
@@ -54,6 +54,7 @@ export const OptimizationModule: React.FC<OptimizationModuleProps> = ({
   );
   const [isAiLoading, setIsAiLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
+  const [optNotice, setOptNotice] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
 
   const pureScenario = scenarios.pure_independent;
@@ -71,15 +72,57 @@ export const OptimizationModule: React.FC<OptimizationModuleProps> = ({
     }));
   }, [branches, heirs]);
 
+  // Build direct 2. Kuşak heirs from branches when user stops at 2. Kuşak
+  const buildDirectHeirsFromBranches = (): Heir[] => {
+    const validBranches = (branches || []).filter(
+      (b) => parseFraction(b.kokHisseOrani).valueOf() > 0
+    );
+    const rawHeirs: Heir[] = validBranches.map((b) => ({
+      id: 'h_' + b.id,
+      adSoyad: b.adSoyad.trim() || '2. Kuşak Malik',
+      tcKimlik: '',
+      telefon: '',
+      kusak: 2,
+      kokMurisKolId: b.id,
+      kolIciPayOrani: '1/1',
+      hisseOrani: b.kokHisseOrani.trim(),
+      sadeceNakitIstiyor: false,
+    }));
+    return computeHeirEntitlements(rawHeirs, parcels).updatedHeirs;
+  };
+
+  // Resolve effective heirs (auto-promoting 2. Kuşak branches if no sub-heirs exist yet)
+  const resolveEffectiveHeirs = (): Heir[] | null => {
+    if (heirs.length > 0) return heirs;
+    if (branches && branches.length > 0) {
+      const directHeirs = buildDirectHeirsFromBranches();
+      if (directHeirs.length > 0) {
+        if (onUpdateHeirs) onUpdateHeirs(directHeirs);
+        setOptNotice(
+          'Alt kuşak girilmediği için tanımlı 2. Kuşak kolları doğrudan mirasçı (malik) olarak taksime dahil edildi.'
+        );
+        return directHeirs;
+      }
+    }
+    return null;
+  };
+
   // Run or Reset Optimization for both scenarios
   const handleRunOptimization = () => {
-    if (parcels.length === 0 || heirs.length === 0) {
-      alert('Optimizasyon yapabilmek için en az 1 parsel ve 1 mirasçı girilmelidir.');
+    setOptNotice(null);
+    if (parcels.length === 0) {
+      setOptNotice('Optimizasyon yapabilmek için önce "Parsel & Harita" sekmesinden en az 1 parsel eklemelisiniz.');
       return;
     }
 
-    const newPure = runTaksimOptimization(parcels, heirs, 'pure_independent');
-    const newSibling = runTaksimOptimization(parcels, heirs, 'sibling_consolidation');
+    const effectiveHeirs = resolveEffectiveHeirs();
+    if (!effectiveHeirs || effectiveHeirs.length === 0) {
+      setOptNotice('Optimizasyon yapabilmek için en az 1 mirasçı veya geçerli hisseye sahip 2. Kuşak kolu girilmelidir.');
+      return;
+    }
+
+    const newPure = runTaksimOptimization(parcels, effectiveHeirs, 'pure_independent');
+    const newSibling = runTaksimOptimization(parcels, effectiveHeirs, 'sibling_consolidation');
 
     onUpdateScenarios(
       {
@@ -283,7 +326,7 @@ export const OptimizationModule: React.FC<OptimizationModuleProps> = ({
   // Trigger Gemini AI Justification (with static GitHub Pages fallback)
   const handleFetchAiJustification = async () => {
     if (!currentScenario) {
-      alert('Lütfen önce taksim hesaplamasını çalıştırın.');
+      setAiError('Lütfen önce taksim hesaplamasını çalıştırın.');
       return;
     }
 
@@ -425,6 +468,23 @@ export const OptimizationModule: React.FC<OptimizationModuleProps> = ({
         </div>
       </div>
 
+      {/* Inline Notice Banner */}
+      {optNotice && (
+        <div className="p-3.5 rounded-xl border border-blue-200 dark:border-blue-900 bg-blue-50/70 dark:bg-blue-950/30 text-blue-900 dark:text-blue-200 text-xs flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-blue-600 shrink-0" />
+            <span className="font-medium">{optNotice}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setOptNotice(null)}
+            className="text-blue-700 dark:text-blue-300 hover:underline text-[11px] font-semibold shrink-0"
+          >
+            Kapat
+          </button>
+        </div>
+      )}
+
       {/* Mode Comparison Selector */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Card A: Tam Müstakil */}
@@ -498,21 +558,33 @@ export const OptimizationModule: React.FC<OptimizationModuleProps> = ({
 
       {/* Main Results or Initial Prompt */}
       {!currentScenario ? (
-        <div className="p-12 text-center bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
-          <Scale className="w-12 h-12 text-slate-300 mx-auto mb-3" />
+        <div className="p-12 text-center bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+          <Scale className="w-12 h-12 text-slate-300 mx-auto" />
           <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">
             Taksim Hesabı Henüz Başlatılmadı
           </h3>
-          <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto mb-4">
-            Aşağıdaki butona tıklayarak algoritmanın tavsiye ettiği dağıtımı oluşturabilir veya doğrudan parselleri mirasçılara / veraset kollarına kendiniz atamaya başlayabilirsiniz.
+          <p className="text-xs text-slate-500 max-w-md mx-auto">
+            {heirs.length === 0 && branches.length > 0
+              ? 'Alt kuşak (3. Kuşak) girilmemiş olsa da tanımlı 2. Kuşak kolları doğrudan malik kabul edilerek hesaplama başlatılabilir.'
+              : 'Aşağıdaki butona tıklayarak algoritmanın tavsiye ettiği dağıtımı oluşturabilir veya doğrudan parselleri mirasçılara / veraset kollarına kendiniz atamaya başlayabilirsiniz.'}
           </p>
-          <button
-            onClick={handleRunOptimization}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition shadow-sm"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            Otomatik Taksim Dağıtımını Başlat
-          </button>
+          {heirs.length === 0 && branches.length > 0 && (
+            <div className="max-w-lg mx-auto p-3 rounded-lg bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900 text-[11px] text-blue-900 dark:text-blue-200">
+              <strong>Algılanan 2. Kuşak Kolları:</strong>{' '}
+              {branches.map((b) => `${b.adSoyad} (${b.kokHisseOrani})`).join(', ')}
+            </div>
+          )}
+          <div className="pt-1">
+            <button
+              onClick={handleRunOptimization}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition shadow-sm"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              {heirs.length === 0 && branches.length > 0
+                ? '2. Kuşak Kolları ile Taksimi Başlat'
+                : 'Otomatik Taksim Dağıtımını Başlat'}
+            </button>
+          </div>
         </div>
       ) : (
         <div className="space-y-6">
@@ -748,7 +820,7 @@ export const OptimizationModule: React.FC<OptimizationModuleProps> = ({
                               <option value="">-- Atanmadı (Boşta) --</option>
                               {heirs.map((h) => (
                                 <option key={h.id} value={h.id}>
-                                  {h.adSoyad} {h.sadeceNakitIstiyor ? '💵 [Sadece Nakit İstiyor]' : ''} ({h.hisseOrani} Hisse - Hak: {formatCurrency(h.hakEdilenTL || 0)})
+                                  {h.adSoyad} {h.sadeceNakitIstiyor ? '[Sadece Nakit İstiyor]' : ''} ({h.hisseOrani} Hisse - Hak: {formatCurrency(h.hakEdilenTL || 0)})
                                 </option>
                               ))}
                             </select>
@@ -829,12 +901,16 @@ export const OptimizationModule: React.FC<OptimizationModuleProps> = ({
                                   <Users2 className="w-3.5 h-3.5" />
                                   <span>{assignedBranch.adSoyad}</span>
                                 </div>
-                                {branchHeirs.length > 0 && (
+                                {branchHeirs.length === 1 ? (
+                                  <div className="text-[10px] text-slate-600 dark:text-slate-400">
+                                    {branchHeirs[0].adSoyad} (Müstakil Malik · {branchHeirs[0].kusak}. Kuşak)
+                                  </div>
+                                ) : branchHeirs.length > 1 ? (
                                   <div className="text-[10px] text-slate-600 dark:text-slate-400">
                                     {branchHeirs.map((bh) => bh.adSoyad).join(', ')} (
                                     {branchHeirs.length} Paydaş Ortak)
                                   </div>
-                                )}
+                                ) : null}
                               </div>
                             ) : (
                               <span className="inline-flex items-center gap-1 text-[11px] text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 px-2 py-0.5 rounded border border-amber-200 dark:border-amber-800">
@@ -965,16 +1041,24 @@ export const OptimizationModule: React.FC<OptimizationModuleProps> = ({
                     const isDebtor = b.durum === 'borclu';
                     const isCreditor = b.durum === 'alacakli';
 
+                    const matchedBranch = availableBranches.find((br) => br.id === b.kokMurisKolId);
+                    const matchedHeir = heirs.find((hr) => hr.id === b.heirId);
+
                     return (
                       <tr
                         key={b.heirId}
                         className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors"
                       >
                         <td className="py-3 px-4 font-bold text-slate-900 dark:text-slate-100">
-                          {b.heirName}
+                          <div>{b.heirName}</div>
+                          {matchedHeir && (
+                            <span className="text-[10px] font-normal text-slate-500">
+                              {matchedHeir.kusak}. Kuşak
+                            </span>
+                          )}
                         </td>
                         <td className="py-3 px-4 text-slate-600 dark:text-slate-400">
-                          {b.kokMurisKolId}
+                          {matchedBranch ? matchedBranch.adSoyad : b.kokMurisKolId}
                         </td>
                         <td className="py-3 px-4 text-center font-mono font-bold text-blue-700 dark:text-blue-400">
                           {b.hisseOrani}

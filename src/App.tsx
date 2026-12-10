@@ -193,17 +193,28 @@ export default function App() {
 
   const handleUpdateBranches = (newBranches: any[]) => {
     setProject((prev) => {
-      // If branch shares changed, cascade update to heirs with relative shares (kolIciPayOrani)
+      // If branch shares or names changed, cascade updates to linked heirs
       const cascadedHeirs = prev.heirs.map((h) => {
+        const prevBr = prev.branches.find((b) => b.id === h.kokMurisKolId);
         const br = newBranches.find((b) => b.id === h.kokMurisKolId);
-        if (br && h.kolIciPayOrani) {
-          const newNet = calculateNetShareFromRelative(br.kokHisseOrani, h.kolIciPayOrani);
-          return {
-            ...h,
-            hisseOrani: newNet,
-          };
-        }
-        return h;
+        if (!br) return h;
+
+        const branchHeirsCount = prev.heirs.filter((item) => item.kokMurisKolId === br.id).length;
+        const shouldSyncDirectName =
+          h.kusak === 2 &&
+          branchHeirsCount === 1 &&
+          prevBr &&
+          h.adSoyad.trim() === prevBr.adSoyad.trim();
+
+        const nextNet = h.kolIciPayOrani
+          ? calculateNetShareFromRelative(br.kokHisseOrani, h.kolIciPayOrani)
+          : h.hisseOrani;
+
+        return {
+          ...h,
+          adSoyad: shouldSyncDirectName ? br.adSoyad : h.adSoyad,
+          hisseOrani: nextNet,
+        };
       });
 
       const { updatedHeirs: finalHeirs } = computeHeirEntitlements(cascadedHeirs, prev.parcels);
