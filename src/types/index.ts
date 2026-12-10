@@ -66,6 +66,7 @@ export interface Heir {
   adSoyad: string;
   tcKimlik?: string;
   telefon?: string;
+  adres?: string;
   kusak: number; // 2, 3, 4 ...
   kokMurisKolId: string; // Hangi veraset koluna bağlı olduğu
   kolIciPayOrani?: string; // Bu kişinin kendi veraset kolundaki payı (örn: "1/2")
@@ -75,6 +76,23 @@ export interface Heir {
   vekilMi?: boolean;
   sadeceNakitIstiyor?: boolean; // Tapu istemiyor, hakkını tamamen nakit ivaz olarak almak istiyor
   notlar?: string;
+}
+
+export interface PartitionContractConfig {
+  murisAdSoyad: string;
+  murisAnneBabaAdi?: string;
+  murisDogumTarihi?: string;
+  vefatTarihi?: string;
+  sonYerlesimYeri?: string;
+  verasetMakami?: string;
+  verasetBelgeNo?: string;
+  verasetTarihi?: string;
+  duzenlemeTarihi?: string;
+  duzenlemeYeri?: string;
+  masrafPaylasimSekli: 'hisse_orani' | 'esit' | 'alan_odeyecek';
+  sozlesmeSekli: 'adi_yazili' | 'noter_onayli';
+  tumMirascilarOnayi: boolean;
+  ozelNot?: string;
 }
 
 export interface EqualizationItem {
@@ -125,6 +143,7 @@ export interface ProjectState {
   parcels: Parcel[];
   branches: HeirBranch[];
   heirs: Heir[];
+  contractConfig?: PartitionContractConfig;
   selectedScenarioMode: 'pure_independent' | 'sibling_consolidation';
   scenarios: {
     pure_independent?: TaksimScenario;

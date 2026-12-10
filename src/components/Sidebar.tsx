@@ -7,6 +7,7 @@ import {
   Coins,
   FileSignature,
   Database,
+  ScrollText,
 } from 'lucide-react';
 import { ProjectState } from '../types';
 
@@ -16,6 +17,7 @@ export type ActiveModule =
   | 'heirs'
   | 'optimization'
   | 'equalization'
+  | 'contract'
   | 'notary'
   | 'archive';
 
@@ -71,6 +73,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
           project.scenarios.sibling_consolidation?.equalizationItems.length || 0) > 0
           ? 'İvazlı'
           : undefined,
+    },
+    {
+      id: 'contract' as ActiveModule,
+      label: 'Taksim Sözleşmesi',
+      icon: ScrollText,
+      sublabel: 'TMK md. 676 Sihirbazı',
+      badge: project.contractConfig?.tumMirascilarOnayi ? 'Hazır' : undefined,
     },
     {
       id: 'notary' as ActiveModule,

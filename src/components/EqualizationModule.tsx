@@ -9,16 +9,19 @@ import {
   TrendingDown,
   TrendingUp,
   Scale,
+  ScrollText,
 } from 'lucide-react';
 
 interface EqualizationModuleProps {
   project: ProjectState;
   onNavigateToNotary: () => void;
+  onNavigateToContract?: () => void;
 }
 
 export const EqualizationModule: React.FC<EqualizationModuleProps> = ({
   project,
   onNavigateToNotary,
+  onNavigateToContract,
 }) => {
   const activeScenario =
     project.selectedScenarioMode === 'pure_independent'
@@ -64,13 +67,24 @@ export const EqualizationModule: React.FC<EqualizationModuleProps> = ({
           </p>
         </div>
 
-        <button
-          onClick={onNavigateToNotary}
-          className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition shadow-sm whitespace-nowrap"
-        >
-          <FileCheck className="w-4 h-4" />
-          Noter Ön Protokolünü Oluştur
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {onNavigateToContract && (
+            <button
+              onClick={onNavigateToContract}
+              className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition shadow-sm whitespace-nowrap"
+            >
+              <ScrollText className="w-4 h-4" />
+              Taksim Sözleşmesi Hazırla (TMK 676)
+            </button>
+          )}
+          <button
+            onClick={onNavigateToNotary}
+            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition shadow-sm whitespace-nowrap"
+          >
+            <FileCheck className="w-4 h-4" />
+            Noter Ön Protokolünü Oluştur
+          </button>
+        </div>
       </div>
 
       {/* Zero Sum Verification KPI Bar */}

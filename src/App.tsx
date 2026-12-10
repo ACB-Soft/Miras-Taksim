@@ -4,7 +4,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { ProjectState, TaksimScenario } from './types';
+import { ProjectState, TaksimScenario, PartitionContractConfig } from './types';
 import {
   createFreshProjectState,
   deleteSavedProject,
@@ -22,6 +22,7 @@ import { ParcelManagement } from './components/ParcelManagement';
 import { HeirManagement } from './components/HeirManagement';
 import { OptimizationModule } from './components/OptimizationModule';
 import { EqualizationModule } from './components/EqualizationModule';
+import { PartitionContractWizard } from './components/PartitionContractWizard';
 import { NotaryModule } from './components/NotaryModule';
 import { ArchiveModule } from './components/ArchiveModule';
 
@@ -260,6 +261,14 @@ export default function App() {
     }));
   };
 
+  const handleUpdateContractConfig = (nextConfig: PartitionContractConfig) => {
+    setProject((prev) => ({
+      ...prev,
+      id: prev.id || 'proj_' + Date.now().toString(36),
+      contractConfig: nextConfig,
+    }));
+  };
+
   const getModuleTitle = (mod: ActiveModule): string => {
     switch (mod) {
       case 'home':
@@ -272,6 +281,8 @@ export default function App() {
         return 'Taksim & AI Optimizasyon';
       case 'equalization':
         return 'İvaz (Denkleştirme) Matrisi';
+      case 'contract':
+        return 'Miras Taksim Sözleşmesi (TMK md. 676)';
       case 'notary':
         return 'Noter Taslakları & Protokol';
       case 'archive':
@@ -361,10 +372,26 @@ export default function App() {
               <EqualizationModule
                 project={project}
                 onNavigateToNotary={() => setActiveModule('notary')}
+                onNavigateToContract={() => setActiveModule('contract')}
               />
             )}
 
-            {activeModule === 'notary' && <NotaryModule project={project} />}
+            {activeModule === 'contract' && (
+              <PartitionContractWizard
+                project={project}
+                onUpdateContractConfig={handleUpdateContractConfig}
+                onUpdateHeirs={handleUpdateHeirs}
+                onNavigateToOptimization={() => setActiveModule('optimization')}
+                onNavigateToHeirs={() => setActiveModule('heirs')}
+              />
+            )}
+
+            {activeModule === 'notary' && (
+              <NotaryModule
+                project={project}
+                onNavigateToContract={() => setActiveModule('contract')}
+              />
+            )}
 
             {activeModule === 'archive' && (
               <ArchiveModule project={project} onUpdateProject={handleSetProjectWithId} />

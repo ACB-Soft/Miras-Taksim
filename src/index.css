@@ -35,17 +35,41 @@ body {
   background: #94a3b8;
 }
 
-/* Print styling for notary protocol and sketch appendix */
+/* Print styling for contract, notary protocol and sketch appendix */
 @media print {
-  body {
+  @page {
+    size: A4;
+    margin: 18mm 16mm;
+  }
+  html,
+  body,
+  #root {
     background: white !important;
     color: black !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+  main,
+  .overflow-hidden,
+  .overflow-y-auto,
+  .overflow-x-auto {
+    overflow: visible !important;
+    height: auto !important;
   }
   .no-print {
     display: none !important;
   }
   .print-only {
     display: block !important;
+  }
+  .print-contract-sheet {
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: white !important;
+    color: black !important;
+    max-width: 100% !important;
   }
   .page-break {
     page-break-after: always;

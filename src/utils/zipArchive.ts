@@ -6,6 +6,10 @@ import {
   generateTaksimAccordProtocol,
   generateFiiliTaksimSozlesmesi,
 } from './notaryDocGenerator';
+import {
+  createDefaultContractConfig,
+  generateTmk676ContractText,
+} from './partitionContractGenerator';
 
 /**
  * Creates and downloads a complete .ZIP package containing project data, KMLs, and notary drafts
@@ -55,6 +59,11 @@ tüm parsel, hisse, optimizasyon ve noter taslaklarıyla kaldığınız yerden d
       activeScenario
     );
     docsFolder.file('Nihai_Taksim_On_Mutabakat_Zapti.txt', protocolText);
+
+    // TMK 676 Miras Taksim Sözleşmesi
+    const contractConfig = createDefaultContractConfig(project);
+    const contractText = generateTmk676ContractText(project, contractConfig);
+    docsFolder.file('Miras_Taksim_Sozlesmesi_TMK676.txt', contractText);
 
     // In-Parcel Fiili Taksim Agreements for parcels having sub-usage areas
     project.parcels.forEach((parcel) => {

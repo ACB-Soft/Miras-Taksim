@@ -14,15 +14,20 @@ import {
   Download,
   ShieldCheck,
   Compass,
+  ScrollText,
 } from 'lucide-react';
 
 interface NotaryModuleProps {
   project: ProjectState;
+  onNavigateToContract?: () => void;
 }
 
 type DocumentTab = 'protocol' | 'poa' | 'fiili_taksim';
 
-export const NotaryModule: React.FC<NotaryModuleProps> = ({ project }) => {
+export const NotaryModule: React.FC<NotaryModuleProps> = ({
+  project,
+  onNavigateToContract,
+}) => {
   const { heirs, parcels, scenarios, selectedScenarioMode } = project;
 
   const activeScenario =
@@ -115,7 +120,16 @@ export const NotaryModule: React.FC<NotaryModuleProps> = ({ project }) => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {onNavigateToContract && (
+            <button
+              onClick={onNavigateToContract}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition"
+            >
+              <ScrollText className="w-3.5 h-3.5" />
+              TMK 676 Sözleşme Sihirbazı
+            </button>
+          )}
           <button
             onClick={handleCopy}
             className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 transition"
