@@ -3,12 +3,10 @@ import { Heir, PartitionContractConfig, ProjectState } from '../types';
 import {
   buildContractData,
   createDefaultContractConfig,
-  estimateContractPageCount,
   formatDateFromInput,
   generateTmk676ContractText,
   generateTmk676ContractWordDoc,
   getContractMissingItems,
-  numberToTurkishWords,
   toDateInputValue,
 } from '../utils/partitionContractGenerator';
 import {
@@ -129,8 +127,6 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
 
   const config = useMemo(() => createDefaultContractConfig(project), [project]);
   const vm = useMemo(() => buildContractData(project, config), [project, config]);
-  const estimatedPages = useMemo(() => estimateContractPageCount(vm), [vm]);
-  const estimatedPagesWords = numberToTurkishWords(estimatedPages);
   const missingAudit = useMemo(
     () => getContractMissingItems(project, config),
     [project, config]
@@ -236,8 +232,8 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
     if (activeTab === 'contract') {
       return {
         filePrefix: `${baseName}_Miras_Taksim_Sozlesmesi`,
-        txt: generateTmk676ContractText(project, config, estimatedPages),
-        wordHtml: generateTmk676ContractWordDoc(project, config, estimatedPages),
+        txt: generateTmk676ContractText(project, config),
+        wordHtml: generateTmk676ContractWordDoc(project, config),
       };
     }
 
@@ -1083,38 +1079,38 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
                 </div>
               )}
 
-              <article className="print-contract-sheet bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 sm:p-10 space-y-5 text-[12px] leading-relaxed font-normal">
+              <article className="print-contract-sheet bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 sm:p-10 space-y-5 text-[12px] leading-relaxed [&_section>p]:text-justify">
                 <header className="text-center border-b border-slate-300 dark:border-slate-700 pb-4 space-y-1">
-                  <h2 className="tracking-tight text-slate-950 dark:text-white font-normal">
+                  <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-slate-950 dark:text-white">
                     {vm.title}
                   </h2>
-                  <p className="text-slate-600 dark:text-slate-400 font-normal">
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
                     {vm.subtitle}
                   </p>
                 </header>
 
                 <section className="space-y-2.5">
-                  <h3 className="uppercase tracking-wide border-b border-slate-200 dark:border-slate-700 pb-1 font-normal">
+                  <h3 className="text-[12px] font-bold uppercase tracking-wide border-b border-slate-200 dark:border-slate-700 pb-1">
                     MADDE 1: TARAFLAR, MİRASBIRAKAN (MURİS) VE MİRASÇILIK BELGESİ BİLGİLERİ
                   </h3>
-                  <p className="text-justify">
-                    1.1. Mirasbırakan (Muris): {vm.vefatTarihiStr} tarihinde vefat eden, son yerleşim yeri {vm.sonYerlesimStr} olan muris {vm.murisAdSoyad}
+                  <p>
+                    <strong>1.1. Mirasbırakan (Muris):</strong> {vm.vefatTarihiStr} tarihinde vefat eden, son yerleşim yeri {vm.sonYerlesimStr} olan muris {vm.murisAdSoyad}
                     {vm.murisKimlikDetay ? ` (${vm.murisKimlikDetay})` : ''} hakkında tanzim edilen {vm.verasetBilgisiStr} gereğince yasal/atanmış mirasçı sıfatını haiz tüm mirasçılar aşağıda kimlik, temsil ve tebligat bilgileriyle taraf olarak yer almaktadır:
                   </p>
-                  <p className="text-justify">
-                    1.2. Taraf Mirasçılar (Tüm Mirasçıların Eksiksiz Katılımı - TMK md. 676):
+                  <p>
+                    <strong>1.2. Taraf Mirasçılar (Tüm Mirasçıların Eksiksiz Katılımı - TMK md. 676):</strong>
                   </p>
 
                   <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse border border-slate-300 dark:border-slate-700">
+                    <table className="w-full text-left text-[11px] border-collapse border border-slate-300 dark:border-slate-700">
                       <thead>
                         <tr className="bg-slate-100 dark:bg-slate-800 print:bg-slate-100">
-                          <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 text-center font-normal">No</th>
-                          <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 font-normal">Adı Soyadı / Temsil</th>
-                          <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 font-mono font-normal">T.C. No</th>
-                          <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 font-normal">Tebligat Adresi</th>
-                          <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 text-center font-mono font-normal">Pay</th>
-                          <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 text-right font-mono font-normal">Hak Ediş</th>
+                          <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 text-center">No</th>
+                          <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2">Adı Soyadı / Temsil</th>
+                          <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 font-mono">T.C. No</th>
+                          <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2">Tebligat Adresi</th>
+                          <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 text-center font-mono">Pay</th>
+                          <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 text-right font-mono">Hak Ediş</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1124,8 +1120,8 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
                               {p.index}
                             </td>
                             <td className="border border-slate-300 dark:border-slate-700 py-1.5 px-2">
-                              <div>{p.adSoyad}</div>
-                              <div className="text-slate-500 dark:text-slate-400">
+                              <div className="font-semibold">{p.adSoyad}</div>
+                              <div className="text-[10px] text-slate-500 dark:text-slate-400">
                                 {p.temsilOzet}
                               </div>
                             </td>
@@ -1133,9 +1129,9 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
                               {p.tcKimlik}
                             </td>
                             <td className="border border-slate-300 dark:border-slate-700 py-1.5 px-2">
-                              {p.adres}
+                              <div>{p.adres}</div>
                             </td>
-                            <td className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 text-center font-mono tabular-nums">
+                            <td className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 text-center font-mono tabular-nums font-bold">
                               {p.hisseOrani}
                             </td>
                             <td className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 text-right font-mono tabular-nums">
@@ -1149,38 +1145,35 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
                 </section>
 
                 <section className="space-y-2">
-                  <h3 className="uppercase tracking-wide border-b border-slate-200 dark:border-slate-700 pb-1 font-normal">
+                  <h3 className="text-[12px] font-bold uppercase tracking-wide border-b border-slate-200 dark:border-slate-700 pb-1">
                     MADDE 2: SÖZLEŞMENİN KONUSU, HUKUKİ NİTELİĞİ VE KAPSAMI
                   </h3>
-                  <p className="text-justify">
-                    2.1. İşbu sözleşmenin konusu; muris {vm.murisAdSoyad}’dan tüm mirasçılara elbirliği halinde intikal eden ve dökümü Madde 3’te yer alan taşınmaz malların, 4721 sayılı Türk Medeni Kanunu’nun 676. maddesi uyarınca bütün mirasçıların ortak iradesi ve anlaşması suretiyle rızai olarak taksim edilmesi, elbirliği mülkiyetinin sona erdirilmesi ve tapu siciline müstakil veya kararlaştırılan paylı mülkiyet esaslarına göre tescilinin sağlanmasıdır.
+                  <p>
+                    <strong>2.1.</strong> İşbu sözleşmenin konusu; muris {vm.murisAdSoyad}’dan tüm mirasçılara elbirliği halinde intikal eden ve dökümü Madde 3’te yer alan taşınmaz malların, 4721 sayılı Türk Medeni Kanunu’nun 676. maddesi uyarınca bütün mirasçıların ortak iradesi ve anlaşması suretiyle rızai olarak taksim edilmesi, elbirliği mülkiyetinin sona erdirilmesi ve tapu siciline müstakil veya kararlaştırılan paylı mülkiyet esaslarına göre tescilinin sağlanmasıdır.
                   </p>
-                  <p className="text-justify">
-                    2.2. Kapsam: {vm.kapsamClause}
+                  <p>
+                    <strong>2.2. Kapsam:</strong> {vm.kapsamClause}
                   </p>
                 </section>
 
                 <section className="space-y-2.5">
-                  <h3 className="uppercase tracking-wide border-b border-slate-200 dark:border-slate-700 pb-1 font-normal">
+                  <h3 className="text-[12px] font-bold uppercase tracking-wide border-b border-slate-200 dark:border-slate-700 pb-1">
                     MADDE 3: TAŞINMAZLARIN PAYLAŞIMI VE NAKİT İVAZ (DENKLEŞTİRME) PLANI
                   </h3>
-                  <p className="text-justify">
-                    Terekeye dahil taşınmazların toplam taksim değeri {vm.totalPortfolioStr}, taraflar arasında hesaplanan toplam nakit denkleştirme (ivaz) tutarı {vm.totalIvazStr} olarak tespit edilmiştir.
-                  </p>
-                  <p className="text-justify">
-                    3.1. Taşınmazların Özgülenme (Tahsis) Planı: Taraflar, aşağıda il, ilçe, mahalle, ada, parsel, yüzölçümü, birim fiyat ve taksim değerleri yazılı taşınmazların mevcut hukuki ve fiili durumları ile hizalarında gösterilen mirasçı(lar)a özgülenmesini kabul etmişlerdir:
+                  <p>
+                    <strong>3.1. Taşınmazların Özgülenme (Tahsis) Planı:</strong> Taraflar, aşağıda il, ilçe, mahalle, ada, parsel, yüzölçümü, birim fiyat ve taksim değerleri yazılı taşınmazların mevcut hukuki ve fiili durumları ile hizalarında gösterilen mirasçı(lar)a özgülenmesini kabul etmişlerdir:
                   </p>
                   <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse border border-slate-300 dark:border-slate-700">
+                    <table className="w-full text-left text-[11px] border-collapse border border-slate-300 dark:border-slate-700">
                       <thead>
                         <tr className="bg-slate-100 dark:bg-slate-800 print:bg-slate-100">
-                          <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 text-center font-normal">Sıra</th>
-                          <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 font-normal">İl / İlçe / Mahalle</th>
-                          <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 font-normal">Ada / Parsel</th>
-                          <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 font-normal">Nitelik</th>
-                          <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 text-right font-mono font-normal">Alan &amp; Birim Fiyat</th>
-                          <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 text-right font-mono font-normal">Taksim Değeri</th>
-                          <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 font-normal">Tescil Biçimi ve İktisap Eden(ler)</th>
+                          <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 text-center">Sıra</th>
+                          <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2">İl / İlçe / Mahalle</th>
+                          <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 font-mono">Ada / Parsel</th>
+                          <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2">Nitelik</th>
+                          <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 text-right font-mono">Alan &amp; Birim Fiyat</th>
+                          <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 text-right font-mono">Taksim Değeri</th>
+                          <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2">Tescil Biçimi ve İktisap Eden(ler)</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1190,27 +1183,29 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
                               {idx + 1}
                             </td>
                             <td className="border border-slate-300 dark:border-slate-700 py-1.5 px-2">
-                              <div>İl: {pa.il}</div>
-                              <div>İlçe: {pa.ilce}</div>
-                              <div>Mahalle: {pa.mahalle}</div>
+                              <div><span className="text-slate-500">İl:</span> {pa.il}</div>
+                              <div><span className="text-slate-500">İlçe:</span> {pa.ilce}</div>
+                              <div><span className="text-slate-500">Mahalle:</span> {pa.mahalle}</div>
                             </td>
                             <td className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 font-mono tabular-nums">
-                              <div>Ada: {pa.ada}</div>
-                              <div>Parsel: {pa.parsel}</div>
+                              <div><span className="text-slate-500">Ada:</span> <span className="font-semibold">{pa.ada}</span></div>
+                              <div><span className="text-slate-500">Parsel:</span> <span className="font-semibold">{pa.parselNo}</span></div>
                             </td>
                             <td className="border border-slate-300 dark:border-slate-700 py-1.5 px-2">
                               {pa.nitelik}
                             </td>
                             <td className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 text-right font-mono tabular-nums">
-                              <div>Alan: {pa.alanStr}</div>
-                              <div>Birim: {pa.birimFiyatStr}</div>
+                              <div>{pa.alanStr}</div>
+                              <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                                {pa.birimFiyatStr}
+                              </div>
                             </td>
-                            <td className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 text-right font-mono tabular-nums">
+                            <td className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 text-right font-mono tabular-nums font-semibold">
                               {pa.degerStr}
                             </td>
                             <td className="border border-slate-300 dark:border-slate-700 py-1.5 px-2">
-                              <div>{pa.tapuSekli}</div>
-                              <div className="text-slate-600 dark:text-slate-400">{pa.aliciOzet}</div>
+                              <strong>{pa.tapuSekli}</strong>
+                              <div className="text-[10px] text-slate-600 dark:text-slate-400">{pa.aliciOzet}</div>
                             </td>
                           </tr>
                         ))}
@@ -1218,19 +1213,19 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
                     </table>
                   </div>
 
-                  <p className="text-justify">
-                    3.2. Nakit Denkleştirme (İvaz) Ödeme Planı: Değer farklarının giderilmesi amacıyla aşağıdaki nakit denkleştirme bedelleri, {vm.ivazOdemeVadesiStr} alacaklı mirasçıların banka IBAN hesaplarına "Miras Taksim İvaz Denkleştirme Bedeli" açıklamasıyla ödenecektir:
+                  <p>
+                    <strong>3.2. Nakit Denkleştirme (İvaz) Ödeme Planı:</strong> Değer farklarının giderilmesi amacıyla aşağıdaki nakit denkleştirme bedelleri, {vm.ivazOdemeVadesiStr} alacaklı mirasçıların banka IBAN hesaplarına "Miras Taksim İvaz Denkleştirme Bedeli" açıklamasıyla ödenecektir:
                   </p>
 
                   {vm.equalizationRows.length > 0 ? (
                     <div className="overflow-x-auto">
-                      <table className="w-full text-left border-collapse border border-slate-300 dark:border-slate-700">
+                      <table className="w-full text-left text-[11px] border-collapse border border-slate-300 dark:border-slate-700">
                         <thead>
                           <tr className="bg-slate-100 dark:bg-slate-800 print:bg-slate-100">
-                            <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 text-center font-normal">Sıra</th>
-                            <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 font-normal">Ödeyecek Borçlu Mirasçı</th>
-                            <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 font-normal">Tahsil Edecek Alacaklı Mirasçı</th>
-                            <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 text-right font-mono font-normal">Denkleştirme Tutarı</th>
+                            <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 text-center">Sıra</th>
+                            <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2">Ödeyecek Borçlu Mirasçı</th>
+                            <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2">Tahsil Edecek Alacaklı Mirasçı</th>
+                            <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 text-right font-mono">Denkleştirme Tutarı</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -1245,12 +1240,12 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
                               <td className="border border-slate-300 dark:border-slate-700 py-1.5 px-2">
                                 <div>{row.creditorName}</div>
                                 {row.creditorIban && (
-                                  <div className="font-mono text-slate-500 dark:text-slate-400">
+                                  <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
                                     IBAN: {row.creditorIban}
                                   </div>
                                 )}
                               </td>
-                              <td className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 text-right font-mono tabular-nums">
+                              <td className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 text-right font-mono tabular-nums font-bold">
                                 {row.amountStr}
                               </td>
                             </tr>
@@ -1259,42 +1254,42 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
                       </table>
                     </div>
                   ) : (
-                    <p className="text-justify text-slate-600 dark:text-slate-400">
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400">
                       Taşınmaz değerleri miras paylarına denk geldiğinden herhangi bir nakit denkleştirme (ivaz) ödemesi gerekmemektedir.
                     </p>
                   )}
 
                   {vm.cashOnlyHeirs.length > 0 && (
-                    <p className="text-justify">
-                      3.3. Taşınmaz İktisap Etmeyip Tamamen Nakit İvaz Talep Eden Mirasçılar:{' '}
+                    <p>
+                      <strong>3.3. Taşınmaz İktisap Etmeyip Tamamen Nakit İvaz Talep Eden Mirasçılar:</strong>{' '}
                       Mirasçılardan {vm.cashOnlyHeirs.map((c) => `${c.adSoyad} (${c.hakEdilenStr})`).join(', ')}, işbu sözleşmeye konu taşınmazlar üzerinde mülkiyet hakkı edinmeyip hak edişlerinin tamamını yukarıda gösterilen nakit ivaz bedeli kapsamında tahsil edeceklerini ve bedelin ödenmesi şartıyla taşınmazlardaki miras haklarından feragat ettiklerini kabul ve beyan ederler.
                     </p>
                   )}
 
                   {vm.ozelNot && (
-                    <p className="text-justify">
-                      3.4. Özel Şartlar ve Tarafların Ek Mutabakatı: {vm.ozelNot}
+                    <p>
+                      <strong>3.4. Özel Şartlar ve Tarafların Ek Mutabakatı:</strong> {vm.ozelNot}
                     </p>
                   )}
                 </section>
 
                 <section className="space-y-1.5">
-                  <h3 className="uppercase tracking-wide border-b border-slate-200 dark:border-slate-700 pb-1 font-normal">
+                  <h3 className="text-[12px] font-bold uppercase tracking-wide border-b border-slate-200 dark:border-slate-700 pb-1">
                     MADDE 4: ELBİRLİĞİ MÜLKİYETİNİN SONA ERMESİ, TAPU TESCİLİ VE İFA YÜKÜMLÜLÜĞÜ
                   </h3>
-                  <p className="text-justify">
-                    4.1. İşbu noter onaylı sözleşmenin tüm mirasçılar tarafından imzalanması ile birlikte, yukarıda sayılan taşınmazlar üzerindeki elbirliği mülkiyeti sona ermiş sayılır. Tapu Sicil Tüzüğü’nün 20/b maddesi gereğince sözleşme, iktisap eden mirasçı(lar) adına ilgili Tapu Müdürlüklerinde doğrudan tescil talebine esas teşkil eder; gerekli görülmesi halinde tüm taraflar tapu müdürlüklerinde ferağ takriri ve muvafakat vereceklerini kabul ve taahhüt ederler.
+                  <p>
+                    <strong>4.1.</strong> İşbu noter onaylı sözleşmenin tüm mirasçılar tarafından imzalanması ile birlikte, yukarıda sayılan taşınmazlar üzerindeki elbirliği mülkiyeti sona ermiş sayılır. Tapu Sicil Tüzüğü’nün 20/b maddesi gereğince sözleşme, iktisap eden mirasçı(lar) adına ilgili Tapu Müdürlüklerinde doğrudan tescil talebine esas teşkil eder; gerekli görülmesi halinde tüm taraflar tapu müdürlüklerinde ferağ takriri ve muvafakat vereceklerini kabul ve taahhüt ederler.
                   </p>
-                  <p className="text-justify">
-                    4.2. Taraflar, sözleşmede kendilerine tahsis edilmeyen taşınmazlar hakkında ortaklığın giderilmesi (izale-i şüyu) davası açmayacaklarını taahhüt eder. Mirasçılardan birinin sözleşme gereğince tapu devir veya tescil yükümlülüğünü yerine getirmekten kaçınması halinde, diğer mirasçı(lar) işbu noter onaylı sözleşmeye dayanarak Tapu İptali ve Tescil Davası açma ve cebri icra yoluyla tescil talep etme hakkına sahiptir.
+                  <p>
+                    <strong>4.2.</strong> Taraflar, sözleşmede kendilerine tahsis edilmeyen taşınmazlar hakkında ortaklığın giderilmesi (izale-i şüyu) davası açmayacaklarını taahhüt eder. Mirasçılardan birinin sözleşme gereğince tapu devir veya tescil yükümlülüğünü yerine getirmekten kaçınması halinde, diğer mirasçı(lar) işbu noter onaylı sözleşmeye dayanarak Tapu İptali ve Tescil Davası açma ve cebri icra yoluyla tescil talep etme hakkına sahiptir.
                   </p>
                 </section>
 
                 <section className="space-y-1.5">
-                  <h3 className="uppercase tracking-wide border-b border-slate-200 dark:border-slate-700 pb-1 font-normal">
+                  <h3 className="text-[12px] font-bold uppercase tracking-wide border-b border-slate-200 dark:border-slate-700 pb-1">
                     MADDE 5: ÖZGÜR İRADE, DEĞER KABULÜ, SAKLI PAY VE İBRA BEYANI
                   </h3>
-                  <p className="text-justify">
+                  <p>
                     Taraflar, taksime konu taşınmazların rayiç değerlerini ve yüzölçümlerini bilerek ve inceleyerek işbu paylaşım planına serbest iradeleriyle rıza gösterdiklerini; sözleşmenin kurulmasında herhangi bir hata, hile, korkutma (irade fesadı) veya aşırı yararlanma (gabin) bulunmadığını, saklı pay kurallarına ve mirasta denkleştirme esaslarına aykırılık iddiasında bulunmayacaklarını kabul ederler.{' '}
                     {vm.isTamTereke
                       ? 'Taraflar, işbu sözleşmede kararlaştırılan taşınmaz tahsisleri ve ivaz ödemelerinin eksiksiz ifa edilmesi kaydıyla muris terekesi yönünden birbirlerini gayrikabili rücu ibra ettiklerini beyan ederler.'
@@ -1303,35 +1298,35 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
                 </section>
 
                 <section className="space-y-1.5">
-                  <h3 className="uppercase tracking-wide border-b border-slate-200 dark:border-slate-700 pb-1 font-normal">
+                  <h3 className="text-[12px] font-bold uppercase tracking-wide border-b border-slate-200 dark:border-slate-700 pb-1">
                     MADDE 6: ZİLYETLİK TESLİMİ, VERGİ, TAPU HARÇLARI VE NOTER GİDERLERİ
                   </h3>
-                  <p className="text-justify">
-                    6.1. Zilyetlik ve Kullanım Teslimi: {vm.teslimClause}
+                  <p>
+                    <strong>6.1. Zilyetlik ve Kullanım Teslimi:</strong> {vm.teslimClause}
                   </p>
-                  <p className="text-justify">
-                    6.2. Vergi ve Masraflar: Veraset ve İntikal Vergisi yönünden murisin terekesine ilişkin yasal yükümlülükler miras payları oranında yerine getirilir. {vm.masrafClause}
+                  <p>
+                    <strong>6.2. Vergi ve Masraflar:</strong> Veraset ve İntikal Vergisi yönünden murisin terekesine ilişkin yasal yükümlülükler miras payları oranında yerine getirilir. {vm.masrafClause}
                   </p>
                 </section>
 
                 <section className="space-y-1.5">
-                  <h3 className="uppercase tracking-wide border-b border-slate-200 dark:border-slate-700 pb-1 font-normal">
+                  <h3 className="text-[12px] font-bold uppercase tracking-wide border-b border-slate-200 dark:border-slate-700 pb-1">
                     MADDE 7: UYUŞMAZLIKLARIN ÇÖZÜMÜ, ARABULUCULUK VE YETKİLİ MAHKEME
                   </h3>
-                  <p className="text-justify">
+                  <p>
                     Taraflar işbu sözleşmeden doğabilecek her türlü ihtilafı öncelikle iyi niyet ve ailevi uzlaşı çerçevesinde çözümlemeyi kabul eder. Çözüm sağlanamaması halinde yargı yoluna başvurmadan önce zorunlu arabuluculuk sürecine başvurulacağı; yargılama gerekmesi halinde ise TMK ve HMK uyarınca görevli mahkemeler ile murisin son yerleşim yeri ({vm.sonYerlesimStr}) mahkemelerinin yetkili olduğu taraflarca bilinmektedir.
                   </p>
                 </section>
 
                 <section className="space-y-3">
-                  <h3 className="uppercase tracking-wide border-b border-slate-200 dark:border-slate-700 pb-1 font-normal">
+                  <h3 className="text-[12px] font-bold uppercase tracking-wide border-b border-slate-200 dark:border-slate-700 pb-1">
                     MADDE 8: NOTER ONAYI, YÜRÜRLÜK VE İMZA BLOĞU
                   </h3>
-                  <p className="text-justify">
-                    8.1. {vm.sozlesmeSekliClause}
+                  <p>
+                    <strong>8.1.</strong> {vm.sozlesmeSekliClause}
                   </p>
-                  <p className="text-justify">
-                    8.2. Toplam {estimatedPages} ({estimatedPagesWords}) sayfadan ve 8 (sekiz) maddeden ibaret işbu Miras Taksim Sözleşmesi, tüm mirasçılar tarafından okunup anlaşıldıktan sonra {vm.duzenlemeTarihiStr} tarihinde {vm.duzenlemeYeriStr} mahallinde, {vm.noterlikStr} nezdinde serbest iradeyle imza altına alınarak yürürlüğe girmiştir.
+                  <p>
+                    <strong>8.2.</strong> Toplam 8 (sekiz) maddeden ibaret işbu Miras Taksim Sözleşmesi, tüm mirasçılar tarafından okunup anlaşıldıktan sonra {vm.duzenlemeTarihiStr} tarihinde {vm.duzenlemeYeriStr} mahallinde, {vm.noterlikStr} nezdinde serbest iradeyle imza altına alınarak yürürlüğe girmiştir.
                   </p>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
@@ -1341,42 +1336,42 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
                         className="p-3 rounded-lg border border-slate-300 dark:border-slate-700 space-y-2.5 break-inside-avoid"
                       >
                         <div>
-                          <div>
+                          <div className="text-xs font-bold">
                             MİRASÇI {p.index}: {p.adSoyad}
                           </div>
-                          <div className="text-slate-600 dark:text-slate-400">
+                          <div className="text-[10.5px] text-slate-600 dark:text-slate-400">
                             {p.temsilOzet}
                           </div>
-                          <div className="font-mono tabular-nums text-slate-600 dark:text-slate-400">
+                          <div className="text-[10.5px] font-mono tabular-nums text-slate-600 dark:text-slate-400">
                             T.C.: {p.tcKimlik} · Pay: {p.hisseOrani}
                           </div>
                         </div>
-                        <div className="pt-3 text-slate-500 dark:text-slate-400">
+                        <div className="pt-3 text-[11px] text-slate-500 dark:text-slate-400">
                           İmza: ..............................................
                         </div>
                       </div>
                     ))}
                   </div>
 
-                  <div className="mt-4 border border-slate-300 dark:border-slate-700 rounded-lg overflow-hidden break-inside-avoid">
-                    <div className="bg-slate-100 dark:bg-slate-800 print:bg-slate-100 px-3 py-1.5 text-center border-b border-slate-300 dark:border-slate-700">
+                  <div className="mt-4 border border-slate-300 dark:border-slate-700 rounded-lg overflow-hidden text-[11px] break-inside-avoid">
+                    <div className="bg-slate-100 dark:bg-slate-800 print:bg-slate-100 px-3 py-1.5 font-extrabold text-center border-b border-slate-300 dark:border-slate-700">
                       NOTERLİK ONAY VE İMZA TASDİK ŞERHİ
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-slate-300 dark:divide-slate-700">
                       <div className="p-3 space-y-1">
-                        <div>Düzenleyen Noterlik: {vm.noterlikStr}</div>
-                        <div>Yevmiye No / Tarih: ..................... / {vm.duzenlemeTarihiStr}</div>
+                        <div>
+                          <strong>Düzenleyen Noterlik:</strong> {vm.noterlikStr}
+                        </div>
+                        <div>
+                          <strong>Yevmiye No / Tarih:</strong> ..................... / {vm.duzenlemeTarihiStr}
+                        </div>
                       </div>
                       <div className="p-3 min-h-[68px]">
-                        Noter İmza ve Mührü:
+                        <strong>Noter İmza ve Mührü:</strong>
                       </div>
                     </div>
                   </div>
                 </section>
-
-                <footer className="no-print pt-3 border-t border-slate-200 dark:border-slate-700 text-center text-slate-500 dark:text-slate-400">
-                  Sayfa 1 – {estimatedPages} / Toplam {estimatedPages} Sayfa
-                </footer>
               </article>
             </div>
           </div>

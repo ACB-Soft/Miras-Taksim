@@ -13,7 +13,9 @@ export interface ParcelAllocationDetail {
   ilce: string;
   mahalle: string;
   ada: string;
-  parsel: string;
+  parselNo: string;
+  adaParsel: string;
+  konum: string;
   nitelik: string;
   alanStr: string;
   birimFiyatStr: string;
@@ -454,6 +456,8 @@ export function buildContractData(
   });
 
   const parcelAllocations: ParcelAllocationDetail[] = parcels.map((p: Parcel) => {
+    const loc =
+      [p.il, p.ilce, p.mahalle].filter(Boolean).join(' / ') || p.mevkii || '-';
     let tapuSekli: 'Müstakil' | 'Paylı / Müşterek' | 'Tahsis Edilmedi' =
       'Tahsis Edilmedi';
     let aliciOzet = 'Henüz tahsis edilmedi';
@@ -479,18 +483,18 @@ export function buildContractData(
       }
     }
 
-    const unitPriceVal = Number(p.birimFiyatTL) || 0;
-
     return {
       parcelId: p.id,
       il: p.il?.trim() || '-',
       ilce: p.ilce?.trim() || '-',
       mahalle: p.mahalle?.trim() || p.mevkii?.trim() || '-',
       ada: p.ada?.trim() || '-',
-      parsel: p.parselNo?.trim() || '-',
+      parselNo: p.parselNo?.trim() || '-',
+      adaParsel: `Ada ${p.ada} / Parsel ${p.parselNo}`,
+      konum: loc,
       nitelik: p.nitelik || 'Taşınmaz',
       alanStr: formatArea(p.alanM2),
-      birimFiyatStr: unitPriceVal > 0 ? `${formatCurrency(unitPriceVal)}/m²` : '-',
+      birimFiyatStr: `${formatCurrency(Number(p.birimFiyatTL) || 0)}/m²`,
       degerStr: formatCurrency(p.toplamDegerTL),
       tapuSekli,
       aliciOzet,
@@ -522,7 +526,7 @@ export function buildContractData(
   return {
     title: 'Miras Taksim Sözleşmesi',
     subtitle:
-      '(4721 Sayılı Türk Medeni Kanunu md. 676 ve Tapu Sicil Tüzüğü md. 20/b Uyarınca Düzenlenen Rızai Paylaşma Sözleşmesi)',
+      '(4721 Sayılı Türk Medeni Kanunu md. 676 ve Tapu Sicil Tüzüğü md. 20/b Uyarınca Noter Onaylı Rızai Paylaşma Sözleşmesi)',
     murisAdSoyad,
     murisKimlikDetay: kimlikParts.join(' · '),
     vefatTarihiStr,
@@ -551,64 +555,16 @@ export function buildContractData(
   };
 }
 
-export function numberToTurkishWords(num: number): string {
-  const n = Math.max(1, Math.floor(num));
-  const ones = [
-    '',
-    'bir',
-    'iki',
-    'üç',
-    'dört',
-    'beş',
-    'altı',
-    'yedi',
-    'sekiz',
-    'dokuz',
-  ];
-  const tens = [
-    '',
-    'on',
-    'yirmi',
-    'otuz',
-    'kırk',
-    'elli',
-    'altmış',
-    'yetmiş',
-    'seksen',
-    'doksan',
-  ];
-  if (n < 10) return ones[n];
-  if (n < 100) {
-    const t = Math.floor(n / 10);
-    const o = n % 10;
-    return o > 0 ? `${tens[t]} ${ones[o]}` : tens[t];
-  }
-  return String(n);
-}
-
-export function estimateContractPageCount(vm: ContractViewModel): number {
-  const baseScore =
-    30 +
-    vm.parties.length * 4 +
-    vm.parcelAllocations.length * 4 +
-    vm.equalizationRows.length * 3 +
-    Math.ceil(vm.parties.length / 2) * 5;
-  return Math.max(2, Math.ceil(baseScore / 42));
-}
-
 export function generateTmk676ContractText(
   project: ProjectState,
-  config: PartitionContractConfig,
-  pageCountOverride?: number
+  config: PartitionContractConfig
 ): string {
   const vm = buildContractData(project, config);
-  const totalPages = Math.max(1, pageCountOverride || estimateContractPageCount(vm));
-  const totalPagesWords = numberToTurkishWords(totalPages);
 
   const partyLines = vm.parties
     .map(
       (p) =>
-        `${p.index}. ${p.adSoyad} (${p.temsilOzet})\n` +
+        `${p.index}. ${p.adSoyad} [${p.temsilOzet}]\n` +
         `   T.C. Kimlik No : ${p.tcKimlik} | Miras Payı: ${p.hisseOrani} | Hak Edişi: ${p.hakEdilenStr}\n` +
         `   Tebligat Adresi: ${p.adres}`
     )
@@ -619,8 +575,8 @@ export function generateTmk676ContractText(
       ? vm.parcelAllocations
           .map(
             (pa, idx) =>
-              `${idx + 1}. İl: ${pa.il} | İlçe: ${pa.ilce} | Mahalle: ${pa.mahalle} | Ada: ${pa.ada} | Parsel: ${pa.parsel} | Nitelik: ${pa.nitelik}\n` +
-              `   Alan: ${pa.alanStr} | Birim Fiyat: ${pa.birimFiyatStr} | Taksim Değeri: ${pa.degerStr}\n` +
+              `${idx + 1}. İl: ${pa.il} | İlçe: ${pa.ilce} | Mahalle: ${pa.mahalle} | Ada: ${pa.ada} | Parsel: ${pa.parselNo}\n` +
+              `   Nitelik: ${pa.nitelik} | Alan: ${pa.alanStr} | Birim Fiyat: ${pa.birimFiyatStr} | Taksim Değeri: ${pa.degerStr}\n` +
               `   Tescil Biçimi: ${pa.tapuSekli} | İktisap Eden Malik(ler): ${pa.aliciOzet}`
           )
           .join('\n')
@@ -631,7 +587,7 @@ export function generateTmk676ContractText(
       ? vm.equalizationRows
           .map(
             (r) =>
-              `${r.index}. Borçlu: ${r.debtorName} -> Alacaklı: ${r.creditorName} : ${r.amountStr}` +
+              `${r.index}. [BORÇLU] ${r.debtorName} ---> [ALACAKLI] ${r.creditorName} : ${r.amountStr}` +
               (r.creditorIban ? ` (Alacaklı IBAN: ${r.creditorIban})` : '')
           )
           .join('\n')
@@ -676,10 +632,10 @@ MADDE 2: SÖZLEŞMENİN KONUSU, HUKUKİ NİTELİĞİ VE KAPSAMI
 2.2. Kapsam: ${vm.kapsamClause}
 
 MADDE 3: TAŞINMAZLARIN PAYLAŞIMI VE NAKİT İVAZ (DENKLEŞTİRME) PLANI
-Terekeye dahil taşınmazların toplam taksim değeri ${vm.totalPortfolioStr}, taraflar arasında hesaplanan toplam nakit denkleştirme (ivaz) tutarı ${vm.totalIvazStr} olarak tespit edilmiştir.
+Toplam Tereke Taşınmaz Değeri: ${vm.totalPortfolioStr} | Toplam Nakit İvaz Tutarı: ${vm.totalIvazStr}
 
 3.1. Taşınmazların Özgülenme (Tahsis) Planı:
-Taraflar, aşağıda il, ilçe, mahalle, ada, parsel, yüzölçümü, birim fiyat ve taksim değerleri yazılı taşınmazların mevcut hukuki ve fiili durumları ile hizalarında gösterilen mirasçı(lar)a özgülenmesini kabul etmişlerdir:
+Taraflar, aşağıda ada, parsel, yüzölçümü ve taksim değerleri yazılı taşınmazların mevcut hukuki ve fiili durumları ile hizalarında gösterilen mirasçı(lar)a özgülenmesini kabul etmişlerdir:
 ${parcelLines}
 
 3.2. Nakit Denkleştirme (İvaz) Ödeme Planı:
@@ -702,7 +658,7 @@ Taraflar işbu sözleşmeden doğabilecek her türlü ihtilafı öncelikle iyi n
 
 MADDE 8: NOTER ONAYI, YÜRÜRLÜK VE İMZA BLOĞU
 8.1. ${vm.sozlesmeSekliClause}
-8.2. Toplam ${totalPages} (${totalPagesWords}) sayfadan ve 8 (sekiz) maddeden ibaret işbu Miras Taksim Sözleşmesi, tüm mirasçılar tarafından okunup anlaşıldıktan sonra ${vm.duzenlemeTarihiStr} tarihinde ${vm.duzenlemeYeriStr} mahallinde, ${vm.noterlikStr} nezdinde serbest iradeyle imza altına alınarak yürürlüğe girmiştir.
+8.2. Toplam 8 (sekiz) maddeden ibaret işbu Miras Taksim Sözleşmesi, tüm mirasçılar tarafından okunup anlaşıldıktan sonra ${vm.duzenlemeTarihiStr} tarihinde ${vm.duzenlemeYeriStr} mahallinde, ${vm.noterlikStr} nezdinde serbest iradeyle imza altına alınarak yürürlüğe girmiştir.
 
 İMZA BLOĞU (TÜM MİRASÇILAR / TEMSİLCİLERİ):
 ${signatureGrid}
@@ -710,29 +666,24 @@ NOTERLİK ONAY / İMZA TASDİK ŞERHİ ALANI:
 Düzenleyen Noterlik : ${vm.noterlikStr}
 Yevmiye No / Tarih  : ........................... / ${vm.duzenlemeTarihiStr}
 Noter İmza ve Mühür : [ ........................................... ]
-
-Sayfa 1 / ${totalPages}
 `.trim();
 }
 
 export function generateTmk676ContractWordDoc(
   project: ProjectState,
-  config: PartitionContractConfig,
-  pageCountOverride?: number
+  config: PartitionContractConfig
 ): string {
   const vm = buildContractData(project, config);
-  const totalPages = Math.max(1, pageCountOverride || estimateContractPageCount(vm));
-  const totalPagesWords = numberToTurkishWords(totalPages);
 
   const partyRowsHtml = vm.parties
     .map(
       (p) => `
       <tr>
         <td style="text-align:center;">${p.index}</td>
-        <td>${escapeHtml(p.adSoyad)}<br/><span>${escapeHtml(p.temsilOzet)}</span></td>
+        <td><strong>${escapeHtml(p.adSoyad)}</strong><br/><span style="font-size:8.5pt;color:#475569;">${escapeHtml(p.temsilOzet)}</span></td>
         <td style="font-family:Consolas,monospace;">${escapeHtml(p.tcKimlik)}</td>
         <td>${escapeHtml(p.adres)}</td>
-        <td style="text-align:center;font-family:Consolas,monospace;">${escapeHtml(p.hisseOrani)}</td>
+        <td style="text-align:center;font-family:Consolas,monospace;"><strong>${escapeHtml(p.hisseOrani)}</strong></td>
         <td style="text-align:right;font-family:Consolas,monospace;">${escapeHtml(p.hakEdilenStr)}</td>
       </tr>`
     )
@@ -745,12 +696,22 @@ export function generateTmk676ContractWordDoc(
             (pa, idx) => `
       <tr>
         <td style="text-align:center;">${idx + 1}</td>
-        <td>İl: ${escapeHtml(pa.il)}<br/>İlçe: ${escapeHtml(pa.ilce)}<br/>Mahalle: ${escapeHtml(pa.mahalle)}</td>
-        <td style="font-family:Consolas,monospace;">Ada: ${escapeHtml(pa.ada)}<br/>Parsel: ${escapeHtml(pa.parsel)}</td>
+        <td>
+          <div><strong>İl:</strong> ${escapeHtml(pa.il)}</div>
+          <div><strong>İlçe:</strong> ${escapeHtml(pa.ilce)}</div>
+          <div><strong>Mahalle:</strong> ${escapeHtml(pa.mahalle)}</div>
+        </td>
+        <td style="font-family:Consolas,monospace;">
+          <div><strong>Ada:</strong> ${escapeHtml(pa.ada)}</div>
+          <div><strong>Parsel:</strong> ${escapeHtml(pa.parselNo)}</div>
+        </td>
         <td>${escapeHtml(pa.nitelik)}</td>
-        <td style="text-align:right;font-family:Consolas,monospace;">Alan: ${escapeHtml(pa.alanStr)}<br/>Birim: ${escapeHtml(pa.birimFiyatStr)}</td>
+        <td style="text-align:right;font-family:Consolas,monospace;">
+          <div>${escapeHtml(pa.alanStr)}</div>
+          <div style="font-size:8.5pt;color:#475569;">${escapeHtml(pa.birimFiyatStr)}</div>
+        </td>
         <td style="text-align:right;font-family:Consolas,monospace;">${escapeHtml(pa.degerStr)}</td>
-        <td>${escapeHtml(pa.tapuSekli)}<br/>${escapeHtml(pa.aliciOzet)}</td>
+        <td><strong>${escapeHtml(pa.tapuSekli)}</strong><br/><span style="font-size:9pt;">${escapeHtml(pa.aliciOzet)}</span></td>
       </tr>`
           )
           .join('')
@@ -775,8 +736,8 @@ export function generateTmk676ContractWordDoc(
             <tr>
               <td style="text-align:center;">${r.index}</td>
               <td>${escapeHtml(r.debtorName)}</td>
-              <td>${escapeHtml(r.creditorName)}${r.creditorIban ? `<br/><span style="font-family:Consolas,monospace;">IBAN: ${escapeHtml(r.creditorIban)}</span>` : ''}</td>
-              <td style="text-align:right;font-family:Consolas,monospace;">${escapeHtml(r.amountStr)}</td>
+              <td>${escapeHtml(r.creditorName)}${r.creditorIban ? `<br/><span style="font-size:8.5pt;font-family:Consolas,monospace;color:#475569;">IBAN: ${escapeHtml(r.creditorIban)}</span>` : ''}</td>
+              <td style="text-align:right;font-family:Consolas,monospace;"><strong>${escapeHtml(r.amountStr)}</strong></td>
             </tr>`
             )
             .join('')}
@@ -786,13 +747,13 @@ export function generateTmk676ContractWordDoc(
 
   const cashOnlyHtml =
     vm.cashOnlyHeirs.length > 0
-      ? `<p>3.3. Taşınmaz İktisap Etmeyip Tamamen Nakit İvaz Talep Eden Mirasçılar: Mirasçılardan ${escapeHtml(
+      ? `<p><strong>3.3. Taşınmaz İktisap Etmeyip Tamamen Nakit İvaz Talep Eden Mirasçılar:</strong> Mirasçılardan ${escapeHtml(
           vm.cashOnlyHeirs.map((c) => `${c.adSoyad} (${c.hakEdilenStr})`).join(', ')
         )}, işbu sözleşmeye konu taşınmazlar üzerinde mülkiyet hakkı edinmeyip hak edişlerinin tamamını yukarıda belirtilen nakit ivaz kapsamında tahsil edeceklerini ve bedelin ödenmesi şartıyla taşınmazlardaki miras haklarından feragat ettiklerini kabul ve beyan ederler.</p>`
       : '';
 
   const specialNoteHtml = vm.ozelNot
-    ? `<p>3.4. Özel Şartlar ve Tarafların Ek Mutabakatı: ${escapeHtml(vm.ozelNot)}</p>`
+    ? `<p><strong>3.4. Özel Şartlar ve Tarafların Ek Mutabakatı:</strong> ${escapeHtml(vm.ozelNot)}</p>`
     : '';
 
   const ibraSentence = vm.isTamTereke
@@ -806,18 +767,18 @@ export function generateTmk676ContractWordDoc(
     signatureRowsHtml.push(`
       <tr>
         <td style="width:50%;vertical-align:top;padding:12px 14px;border:1px solid #cbd5e1;">
-          <p style="margin:0 0 2px 0;">MİRASÇI ${p1.index}: ${escapeHtml(p1.adSoyad)}</p>
-          <p style="margin:0 0 4px 0;color:#475569;">${escapeHtml(p1.temsilOzet)}</p>
-          <p style="margin:0 0 18px 0;color:#475569;">T.C. Kimlik No: ${escapeHtml(p1.tcKimlik)} · Pay: ${escapeHtml(p1.hisseOrani)}</p>
-          <p style="margin:0;">İmza: ..............................................</p>
+          <p style="margin:0 0 2px 0;"><strong>MİRASÇI ${p1.index}: ${escapeHtml(p1.adSoyad)}</strong></p>
+          <p style="margin:0 0 4px 0;font-size:9pt;color:#334155;">${escapeHtml(p1.temsilOzet)}</p>
+          <p style="margin:0 0 18px 0;font-size:9.5pt;color:#475569;">T.C. Kimlik No: ${escapeHtml(p1.tcKimlik)} · Pay: ${escapeHtml(p1.hisseOrani)}</p>
+          <p style="margin:0;font-size:9.5pt;">İmza: ..............................................</p>
         </td>
         <td style="width:50%;vertical-align:top;padding:12px 14px;border:1px solid #cbd5e1;">
           ${
             p2
-              ? `<p style="margin:0 0 2px 0;">MİRASÇI ${p2.index}: ${escapeHtml(p2.adSoyad)}</p>
-                 <p style="margin:0 0 4px 0;color:#475569;">${escapeHtml(p2.temsilOzet)}</p>
-                 <p style="margin:0 0 18px 0;color:#475569;">T.C. Kimlik No: ${escapeHtml(p2.tcKimlik)} · Pay: ${escapeHtml(p2.hisseOrani)}</p>
-                 <p style="margin:0;">İmza: ..............................................</p>`
+              ? `<p style="margin:0 0 2px 0;"><strong>MİRASÇI ${p2.index}: ${escapeHtml(p2.adSoyad)}</strong></p>
+                 <p style="margin:0 0 4px 0;font-size:9pt;color:#334155;">${escapeHtml(p2.temsilOzet)}</p>
+                 <p style="margin:0 0 18px 0;font-size:9.5pt;color:#475569;">T.C. Kimlik No: ${escapeHtml(p2.tcKimlik)} · Pay: ${escapeHtml(p2.hisseOrani)}</p>
+                 <p style="margin:0;font-size:9.5pt;">İmza: ..............................................</p>`
               : '&nbsp;'
           }
         </td>
@@ -831,30 +792,17 @@ export function generateTmk676ContractWordDoc(
 <meta charset="utf-8" />
 <title>${escapeHtml(vm.title)}</title>
 <style>
-  @page {
-    size: A4;
-    margin: 2cm 1.8cm 2.2cm 1.8cm;
-    @bottom-center {
-      content: "Sayfa " counter(page) " / " counter(pages);
-      font-family: "Times New Roman", Georgia, serif;
-      font-size: 11pt;
-      color: #475569;
-    }
-  }
-  body, h1, h2, p, table, th, td, div, span {
-    font-family: "Times New Roman", Georgia, serif;
-    font-size: 11pt;
-    line-height: 1.5;
-    color: #0f172a;
-    font-weight: normal;
-  }
-  h1 { text-align: center; margin: 0 0 4px 0; }
-  .subtitle { text-align: center; color: #475569; margin: 0 0 14px 0; padding-bottom: 8px; border-bottom: 1px solid #cbd5e1; }
-  h2 { margin: 16px 0 6px 0; border-bottom: 1px solid #94a3b8; padding-bottom: 2px; text-transform: uppercase; }
+  @page { size: A4; margin: 2cm 1.8cm; }
+  body { font-family: "Times New Roman", Georgia, serif; font-size: 11pt; line-height: 1.5; color: #0f172a; }
+  h1 { text-align: center; font-size: 14.5pt; margin: 0 0 4px 0; letter-spacing: 0.4px; }
+  .subtitle { text-align: center; font-size: 9.5pt; color: #475569; margin: 0 0 14px 0; }
+  .meta { width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 10pt; }
+  .meta td { padding: 4px 8px; border: 1px solid #cbd5e1; }
+  h2 { font-size: 11.5pt; margin: 16px 0 6px 0; border-bottom: 1px solid #94a3b8; padding-bottom: 2px; }
   p { margin: 6px 0; text-align: justify; }
-  table { width: 100%; border-collapse: collapse; margin: 8px 0 12px 0; }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0 12px 0; font-size: 9.5pt; }
   th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; vertical-align: top; }
-  th { background-color: #f1f5f9; }
+  th { background-color: #f1f5f9; font-weight: bold; }
 </style>
 </head>
 <body>
@@ -862,8 +810,8 @@ export function generateTmk676ContractWordDoc(
   <div class="subtitle">${escapeHtml(vm.subtitle)}</div>
 
   <h2>MADDE 1: TARAFLAR, MİRASBIRAKAN (MURİS) VE MİRASÇILIK BELGESİ BİLGİLERİ</h2>
-  <p>1.1. Mirasbırakan (Muris): ${escapeHtml(vm.vefatTarihiStr)} tarihinde vefat eden, son yerleşim yeri ${escapeHtml(vm.sonYerlesimStr)} olan muris ${escapeHtml(vm.murisAdSoyad)}${vm.murisKimlikDetay ? ` (${escapeHtml(vm.murisKimlikDetay)})` : ''} hakkında tanzim edilen ${escapeHtml(vm.verasetBilgisiStr)} gereğince yasal/atanmış mirasçı sıfatını haiz tüm mirasçılar aşağıda kimlik, temsil ve tebligat bilgileriyle taraf olarak yer almaktadır:</p>
-  <p>1.2. Taraf Mirasçılar (Tüm Mirasçıların Eksiksiz Katılımı - TMK md. 676):</p>
+  <p><strong>1.1. Mirasbırakan (Muris):</strong> ${escapeHtml(vm.vefatTarihiStr)} tarihinde vefat eden, son yerleşim yeri ${escapeHtml(vm.sonYerlesimStr)} olan muris ${escapeHtml(vm.murisAdSoyad)}${vm.murisKimlikDetay ? ` (${escapeHtml(vm.murisKimlikDetay)})` : ''} hakkında tanzim edilen ${escapeHtml(vm.verasetBilgisiStr)} gereğince yasal/atanmış mirasçı sıfatını haiz tüm mirasçılar aşağıda kimlik, temsil ve tebligat bilgileriyle taraf olarak yer almaktadır:</p>
+  <p><strong>1.2. Taraf Mirasçılar (Tüm Mirasçıların Eksiksiz Katılımı - TMK md. 676):</strong></p>
   <table>
     <thead>
       <tr>
@@ -881,12 +829,11 @@ export function generateTmk676ContractWordDoc(
   </table>
 
   <h2>MADDE 2: SÖZLEŞMENİN KONUSU, HUKUKİ NİTELİĞİ VE KAPSAMI</h2>
-  <p>2.1. İşbu sözleşmenin konusu; muris ${escapeHtml(vm.murisAdSoyad)}’dan tüm mirasçılara elbirliği halinde intikal eden ve dökümü Madde 3’te yer alan taşınmaz malların, 4721 sayılı Türk Medeni Kanunu’nun 676. maddesi uyarınca bütün mirasçıların ortak iradesi ve anlaşması suretiyle rızai olarak taksim edilmesi, elbirliği mülkiyetinin sona erdirilmesi ve tapu siciline müstakil veya kararlaştırılan paylı mülkiyet esaslarına göre tescilinin sağlanmasıdır.</p>
-  <p>2.2. Kapsam: ${escapeHtml(vm.kapsamClause)}</p>
+  <p><strong>2.1.</strong> İşbu sözleşmenin konusu; muris ${escapeHtml(vm.murisAdSoyad)}’dan tüm mirasçılara elbirliği halinde intikal eden ve dökümü Madde 3’te yer alan taşınmaz malların, 4721 sayılı Türk Medeni Kanunu’nun 676. maddesi uyarınca bütün mirasçıların ortak iradesi ve anlaşması suretiyle rızai olarak taksim edilmesi, elbirliği mülkiyetinin sona erdirilmesi ve tapu siciline müstakil veya kararlaştırılan paylı mülkiyet esaslarına göre tescilinin sağlanmasıdır.</p>
+  <p><strong>2.2. Kapsam:</strong> ${escapeHtml(vm.kapsamClause)}</p>
 
   <h2>MADDE 3: TAŞINMAZLARIN PAYLAŞIMI VE NAKİT İVAZ (DENKLEŞTİRME) PLANI</h2>
-  <p>Terekeye dahil taşınmazların toplam taksim değeri ${escapeHtml(vm.totalPortfolioStr)}, taraflar arasında hesaplanan toplam nakit denkleştirme (ivaz) tutarı ${escapeHtml(vm.totalIvazStr)} olarak tespit edilmiştir.</p>
-  <p>3.1. Taşınmazların Özgülenme (Tahsis) Planı: Taraflar, aşağıda il, ilçe, mahalle, ada, parsel, yüzölçümü, birim fiyat ve taksim değerleri yazılı taşınmazların mevcut hukuki ve fiili durumları ile hizalarında gösterilen mirasçı(lar)a özgülenmesini kabul etmişlerdir:</p>
+  <p><strong>3.1. Taşınmazların Özgülenme (Tahsis) Planı:</strong> Taraflar, aşağıda il, ilçe, mahalle, ada, parsel, yüzölçümü, birim fiyat ve taksim değerleri yazılı taşınmazların mevcut hukuki ve fiili durumları ile hizalarında gösterilen mirasçı(lar)a özgülenmesini kabul etmişlerdir:</p>
   <table>
     <thead>
       <tr>
@@ -903,28 +850,28 @@ export function generateTmk676ContractWordDoc(
       ${parcelRowsHtml}
     </tbody>
   </table>
-  <p>3.2. Nakit Denkleştirme (İvaz) Ödeme Planı: Değer farklarının giderilmesi amacıyla aşağıdaki nakit denkleştirme bedelleri, ${escapeHtml(vm.ivazOdemeVadesiStr)} alacaklı mirasçıların banka IBAN hesaplarına "Miras Taksim İvaz Denkleştirme Bedeli" açıklamasıyla ödenecektir:</p>
+  <p><strong>3.2. Nakit Denkleştirme (İvaz) Ödeme Planı:</strong> Değer farklarının giderilmesi amacıyla aşağıdaki nakit denkleştirme bedelleri, ${escapeHtml(vm.ivazOdemeVadesiStr)} alacaklı mirasçıların banka IBAN hesaplarına "Miras Taksim İvaz Denkleştirme Bedeli" açıklamasıyla ödenecektir:</p>
   ${ivazHtml}
   ${cashOnlyHtml}
   ${specialNoteHtml}
 
   <h2>MADDE 4: ELBİRLİĞİ MÜLKİYETİNİN SONA ERMESİ, TAPU TESCİLİ VE İFA YÜKÜMLÜLÜĞÜ</h2>
-  <p>4.1. İşbu noter onaylı sözleşmenin bütün mirasçılar tarafından imzalanması ile birlikte, yukarıda sayılan taşınmazlar üzerindeki elbirliği mülkiyeti sona ermiş sayılır. Tapu Sicil Tüzüğü’nün 20/b maddesi gereğince sözleşme, iktisap eden mirasçı(lar) adına ilgili Tapu Müdürlüklerinde doğrudan tescil talebine esas teşkil eder; gerekli görülmesi halinde tüm taraflar tapu müdürlüklerinde ferağ takriri ve muvafakat vereceklerini kabul ve taahhüt ederler.</p>
-  <p>4.2. Taraflar, sözleşmede kendilerine tahsis edilmeyen taşınmazlar hakkında ortaklığın giderilmesi (izale-i şüyu) davası açmayacaklarını taahhüt eder. Mirasçılardan birinin sözleşme gereğince tapu devir veya tescil yükümlülüğünü yerine getirmekten kaçınması halinde, diğer mirasçı(lar) işbu noter onaylı sözleşmeye dayanarak Tapu İptali ve Tescil Davası açma ve cebri icra yoluyla tescil talep etme hakkına sahiptir.</p>
+  <p><strong>4.1.</strong> İşbu noter onaylı sözleşmenin bütün mirasçılar tarafından imzalanması ile birlikte, yukarıda sayılan taşınmazlar üzerindeki elbirliği mülkiyeti sona ermiş sayılır. Tapu Sicil Tüzüğü’nün 20/b maddesi gereğince sözleşme, iktisap eden mirasçı(lar) adına ilgili Tapu Müdürlüklerinde doğrudan tescil talebine esas teşkil eder; gerekli görülmesi halinde tüm taraflar tapu müdürlüklerinde ferağ takriri ve muvafakat vereceklerini kabul ve taahhüt ederler.</p>
+  <p><strong>4.2.</strong> Taraflar, sözleşmede kendilerine tahsis edilmeyen taşınmazlar hakkında ortaklığın giderilmesi (izale-i şüyu) davası açmayacaklarını taahhüt eder. Mirasçılardan birinin sözleşme gereğince tapu devir veya tescil yükümlülüğünü yerine getirmekten kaçınması halinde, diğer mirasçı(lar) işbu noter onaylı sözleşmeye dayanarak Tapu İptali ve Tescil Davası açma ve cebri icra yoluyla tescil talep etme hakkına sahiptir.</p>
 
   <h2>MADDE 5: ÖZGÜR İRADE, DEĞER KABULÜ, SAKLI PAY VE İBRA BEYANI</h2>
   <p>Taraflar, taksime konu taşınmazların rayiç değerlerini ve yüzölçümlerini bilerek ve inceleyerek işbu paylaşım planına serbest iradeleriyle rıza gösterdiklerini; sözleşmenin kurulmasında herhangi bir hata, hile, korkutma (irade fesadı) veya aşırı yararlanma (gabin) bulunmadığını, saklı pay kurallarına ve mirasta denkleştirme esaslarına aykırılık iddiasında bulunmayacaklarını kabul ederler. ${escapeHtml(ibraSentence)}</p>
 
   <h2>MADDE 6: ZİLYETLİK TESLİMİ, VERGİ, TAPU HARÇLARI VE NOTER GİDERLERİ</h2>
-  <p>6.1. Zilyetlik ve Kullanım Teslimi: ${escapeHtml(vm.teslimClause)}</p>
-  <p>6.2. Vergi ve Masraflar: Veraset ve İntikal Vergisi yönünden murisin terekesine ilişkin yasal yükümlülükler miras payları oranında yerine getirilir. ${escapeHtml(vm.masrafClause)}</p>
+  <p><strong>6.1. Zilyetlik ve Kullanım Teslimi:</strong> ${escapeHtml(vm.teslimClause)}</p>
+  <p><strong>6.2. Vergi ve Masraflar:</strong> Veraset ve İntikal Vergisi yönünden murisin terekesine ilişkin yasal yükümlülükler miras payları oranında yerine getirilir. ${escapeHtml(vm.masrafClause)}</p>
 
   <h2>MADDE 7: UYUŞMAZLIKLARIN ÇÖZÜMÜ, ARABULUCULUK VE YETKİLİ MAHKEME</h2>
   <p>Taraflar işbu sözleşmeden doğabilecek her türlü ihtilafı öncelikle iyi niyet ve ailevi uzlaşı çerçevesinde çözümlemeyi kabul eder. Çözüm sağlanamaması halinde yargı yoluna başvurmadan önce zorunlu arabuluculuk sürecine başvurulacağı; yargılama gerekmesi halinde ise TMK ve HMK uyarınca görevli mahkemeler ile murisin son yerleşim yeri (${escapeHtml(vm.sonYerlesimStr)}) mahkemelerinin yetkili olduğu taraflarca bilinmektedir.</p>
 
   <h2>MADDE 8: NOTER ONAYI, YÜRÜRLÜK VE İMZA BLOĞU</h2>
-  <p>8.1. ${escapeHtml(vm.sozlesmeSekliClause)}</p>
-  <p>8.2. Toplam ${totalPages} (${escapeHtml(totalPagesWords)}) sayfadan ve 8 (sekiz) maddeden ibaret işbu Miras Taksim Sözleşmesi, tüm mirasçılar tarafından okunup anlaşıldıktan sonra ${escapeHtml(vm.duzenlemeTarihiStr)} tarihinde ${escapeHtml(vm.duzenlemeYeriStr)} mahallinde, ${escapeHtml(vm.noterlikStr)} nezdinde serbest iradeyle imza altına alınarak yürürlüğe girmiştir.</p>
+  <p><strong>8.1.</strong> ${escapeHtml(vm.sozlesmeSekliClause)}</p>
+  <p><strong>8.2.</strong> Toplam 8 (sekiz) maddeden ibaret işbu Miras Taksim Sözleşmesi, tüm mirasçılar tarafından okunup anlaşıldıktan sonra ${escapeHtml(vm.duzenlemeTarihiStr)} tarihinde ${escapeHtml(vm.duzenlemeYeriStr)} mahallinde, ${escapeHtml(vm.noterlikStr)} nezdinde serbest iradeyle imza altına alınarak yürürlüğe girmiştir.</p>
 
   <table style="margin-top:16px;">
     <tbody>
@@ -938,12 +885,11 @@ export function generateTmk676ContractWordDoc(
         <th colspan="2" style="text-align:center;">NOTERLİK ONAY VE İMZA TASDİK ŞERHİ</th>
       </tr>
       <tr>
-        <td style="width:55%;">Düzenleyen Noterlik: ${escapeHtml(vm.noterlikStr)}<br/>Yevmiye No / Tarih: ..................... / ${escapeHtml(vm.duzenlemeTarihiStr)}</td>
-        <td style="width:45%;height:56px;">Noter İmza ve Mührü:</td>
+        <td style="width:55%;"><strong>Düzenleyen Noterlik:</strong> ${escapeHtml(vm.noterlikStr)}<br/><strong>Yevmiye No / Tarih:</strong> ..................... / ${escapeHtml(vm.duzenlemeTarihiStr)}</td>
+        <td style="width:45%;height:56px;"><strong>Noter İmza ve Mührü:</strong></td>
       </tr>
     </tbody>
   </table>
 </body>
 </html>`;
 }
-
