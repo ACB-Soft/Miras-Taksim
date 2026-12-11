@@ -259,11 +259,16 @@ export function syncBranchesAndHeirs(
         tcKimlik: existingDirect?.tcKimlik || '',
         telefon: existingDirect?.telefon || '',
         adres: existingDirect?.adres || '',
+        iban: existingDirect?.iban,
+        temsilTuru: existingDirect?.temsilTuru,
+        temsilciBilgisi: existingDirect?.temsilciBilgisi,
         kusak: 2,
         kokMurisKolId: branch.id,
         kolIciPayOrani: '1/1',
         hisseOrani: branch.kokHisseOrani,
+        vekilMi: existingDirect?.vekilMi,
         sadeceNakitIstiyor: existingDirect?.sadeceNakitIstiyor ?? false,
+        notlar: existingDirect?.notlar,
       });
     }
   }

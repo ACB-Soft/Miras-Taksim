@@ -67,6 +67,9 @@ export interface Heir {
   tcKimlik?: string;
   telefon?: string;
   adres?: string;
+  iban?: string;
+  temsilTuru?: 'asaleten' | 'vekaleten' | 'velayeten' | 'vesayeten';
+  temsilciBilgisi?: string;
   kusak: number; // 2, 3, 4 ...
   kokMurisKolId: string; // Hangi veraset koluna bağlı olduğu
   kolIciPayOrani?: string; // Bu kişinin kendi veraset kolundaki payı (örn: "1/2")
@@ -90,8 +93,13 @@ export interface PartitionContractConfig {
   verasetTarihi?: string;
   duzenlemeTarihi?: string;
   duzenlemeYeri?: string;
+  noterlikMakami?: string;
+  taksimKapsami?: 'tam_tereke' | 'kismi_taksim';
+  ivazOdemeVadesi?: string;
+  teslimEsasi?: 'tescil_aninda' | 'imza_aninda' | 'ozel_tarih';
+  teslimTarihi?: string;
   masrafPaylasimSekli: 'hisse_orani' | 'esit' | 'alan_odeyecek';
-  sozlesmeSekli: 'adi_yazili' | 'noter_onayli';
+  sozlesmeSekli: 'noter_onayli' | 'adi_yazili';
   tumMirascilarOnayi: boolean;
   ozelNot?: string;
   vekilAdSoyad?: string;

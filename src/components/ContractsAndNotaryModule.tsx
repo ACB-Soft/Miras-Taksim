@@ -172,11 +172,15 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
 
   const handleUpdateHeirField = (
     heirId: string,
-    field: 'tcKimlik' | 'adres',
+    field: 'tcKimlik' | 'adres' | 'iban' | 'temsilTuru' | 'temsilciBilgisi',
     value: string
   ) => {
-    const cleanValue =
-      field === 'tcKimlik' ? value.replace(/\D/g, '').slice(0, 11) : value;
+    let cleanValue = value;
+    if (field === 'tcKimlik') {
+      cleanValue = value.replace(/\D/g, '').slice(0, 11);
+    } else if (field === 'iban') {
+      cleanValue = value.toUpperCase().replace(/[^A-Z0-9\s]/g, '').slice(0, 32);
+    }
     const nextHeirs = heirs.map((h) =>
       h.id === heirId ? { ...h, [field]: cleanValue } : h
     );
@@ -659,44 +663,90 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
                         </button>
                       </div>
                     ) : (
-                      <div className="space-y-2.5 max-h-[340px] overflow-y-auto pr-1">
-                        {heirs.map((heir, idx) => (
-                          <div
-                            key={heir.id}
-                            className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 space-y-2"
-                          >
-                            <div className="flex items-center justify-between text-xs">
-                              <span className="font-bold text-slate-900 dark:text-slate-100">
-                                {idx + 1}. {heir.adSoyad}
-                              </span>
-                              <span className="font-mono tabular-nums font-bold text-blue-700 dark:text-blue-400 text-[11px]">
-                                Pay: {heir.hisseOrani}
-                              </span>
+                      <div className="space-y-2.5 max-h-[380px] overflow-y-auto pr-1">
+                        {heirs.map((heir, idx) => {
+                          const repType = heir.temsilTuru || 'asaleten';
+                          return (
+                            <div
+                              key={heir.id}
+                              className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 space-y-2"
+                            >
+                              <div className="flex items-center justify-between text-xs">
+                                <span className="font-bold text-slate-900 dark:text-slate-100">
+                                  {idx + 1}. {heir.adSoyad}
+                                </span>
+                                <span className="font-mono tabular-nums font-bold text-blue-700 dark:text-blue-400 text-[11px]">
+                                  Pay: {heir.hisseOrani}
+                                </span>
+                              </div>
+                              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                                <input
+                                  type="text"
+                                  inputMode="numeric"
+                                  maxLength={11}
+                                  value={heir.tcKimlik || ''}
+                                  onChange={(e) =>
+                                    handleUpdateHeirField(heir.id, 'tcKimlik', e.target.value)
+                                  }
+                                  placeholder="T.C. Kimlik No (11 hane)"
+                                  className="sm:col-span-5 p-1.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-slate-900 dark:text-slate-100"
+                                />
+                                <input
+                                  type="text"
+                                  value={heir.adres || ''}
+                                  onChange={(e) =>
+                                    handleUpdateHeirField(heir.id, 'adres', e.target.value)
+                                  }
+                                  placeholder="Tebligat Adresi"
+                                  className="sm:col-span-7 p-1.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
+                                />
+                                <select
+                                  value={repType}
+                                  onChange={(e) =>
+                                    handleUpdateHeirField(heir.id, 'temsilTuru', e.target.value)
+                                  }
+                                  title="Katılım / Temsil Şekli"
+                                  className="sm:col-span-5 p-1.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
+                                >
+                                  <option value="asaleten">Asaleten (Kendi Adına)</option>
+                                  <option value="vekaleten">Vekaleten (Vekil İle)</option>
+                                  <option value="velayeten">Velayeten (Veli İle)</option>
+                                  <option value="vesayeten">Vesayeten (Vasi İle)</option>
+                                </select>
+                                <input
+                                  type="text"
+                                  value={heir.iban || ''}
+                                  onChange={(e) =>
+                                    handleUpdateHeirField(heir.id, 'iban', e.target.value)
+                                  }
+                                  placeholder="IBAN (Opsiyonel · İvaz Alacağı)"
+                                  className="sm:col-span-7 p-1.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-slate-900 dark:text-slate-100"
+                                />
+                                {repType !== 'asaleten' && (
+                                  <input
+                                    type="text"
+                                    value={heir.temsilciBilgisi || ''}
+                                    onChange={(e) =>
+                                      handleUpdateHeirField(
+                                        heir.id,
+                                        'temsilciBilgisi',
+                                        e.target.value
+                                      )
+                                    }
+                                    placeholder={
+                                      repType === 'vekaleten'
+                                        ? 'Vekil Adı Soyadı & Noterlik/Yevmiye No'
+                                        : repType === 'velayeten'
+                                        ? 'Veli Adı Soyadı & T.C. Kimlik No'
+                                        : 'Vasi Adı Soyadı & Sulh Hukuk İzin Karar No'
+                                    }
+                                    className="sm:col-span-12 p-1.5 text-xs rounded border border-amber-300 dark:border-amber-700 bg-amber-50/40 dark:bg-amber-950/20 text-slate-900 dark:text-slate-100"
+                                  />
+                                )}
+                              </div>
                             </div>
-                            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                              <input
-                                type="text"
-                                inputMode="numeric"
-                                maxLength={11}
-                                value={heir.tcKimlik || ''}
-                                onChange={(e) =>
-                                  handleUpdateHeirField(heir.id, 'tcKimlik', e.target.value)
-                                }
-                                placeholder="T.C. Kimlik No (11 hane)"
-                                className="sm:col-span-5 p-1.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-slate-900 dark:text-slate-100"
-                              />
-                              <input
-                                type="text"
-                                value={heir.adres || ''}
-                                onChange={(e) =>
-                                  handleUpdateHeirField(heir.id, 'adres', e.target.value)
-                                }
-                                placeholder="Tebligat Adresi"
-                                className="sm:col-span-7 p-1.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
-                              />
-                            </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     )}
 
@@ -721,7 +771,7 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
                 )}
               </div>
 
-              {/* Card C: Sözleşme Şekli, Harçlar & Yer/Tarih */}
+              {/* Card C: Noterlik, Kapsam, Teslim ve Yer/Tarih */}
               <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
                 <button
                   type="button"
@@ -730,7 +780,7 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
                 >
                   <span className="text-xs font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                     <Scale className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                    Sözleşme Şekli, Harçlar ve Tarih
+                    Noterlik, Kapsam, Teslim ve Yer/Tarih
                   </span>
                   {openSections.terms ? (
                     <ChevronUp className="w-4 h-4 text-slate-400" />
@@ -741,41 +791,65 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
 
                 {openSections.terms && (
                   <div className="p-4 space-y-3">
+                    <div className="p-2.5 rounded-lg border border-blue-200 dark:border-blue-900 bg-blue-50/70 dark:bg-blue-950/30">
+                      <div className="text-[11px] font-bold text-blue-900 dark:text-blue-200 flex items-center gap-1.5">
+                        <ShieldCheck className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                        Noter Onaylı Sözleşme Şekli (TMK md. 676 &amp; TST md. 20/b)
+                      </div>
+                      <p className="text-[10.5px] text-blue-800/90 dark:text-blue-300/90 mt-0.5 leading-snug">
+                        Sözleşme doğrudan tapu tescili ve icra edilebilirlik için münhasıran Noter Onaylı usulde hazırlanır.
+                      </p>
+                    </div>
+
                     <div>
                       <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 block mb-1">
-                        Düzenleme Şekli (Madde 7)
+                        Düzenleyen Noterlik
+                      </label>
+                      <input
+                        id="contract-noterlik"
+                        type="text"
+                        value={config.noterlikMakami || ''}
+                        onChange={(e) => updateConfig({ noterlikMakami: e.target.value })}
+                        placeholder="Örn: Kadıköy 4. Noterliği"
+                        className="w-full p-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 block mb-1">
+                        Taksim Kapsamı (Madde 2.2)
                       </label>
                       <div className="grid grid-cols-2 gap-2">
                         <button
                           type="button"
-                          onClick={() => updateConfig({ sozlesmeSekli: 'adi_yazili' })}
+                          onClick={() => updateConfig({ taksimKapsami: 'kismi_taksim' })}
                           className={`p-2 rounded-lg border text-left transition ${
-                            config.sozlesmeSekli === 'adi_yazili'
+                            (config.taksimKapsami || 'kismi_taksim') === 'kismi_taksim'
                               ? 'border-blue-600 bg-blue-50/70 dark:bg-blue-950/40 dark:border-blue-500'
                               : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
                           }`}
                         >
                           <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                            Adi Yazılı (TMK 676)
+                            Kısmi Taksim
                           </div>
                           <div className="text-[10px] text-slate-500 dark:text-slate-400">
-                            Tüm mirasçı imzaları
+                            Yalnızca listeli taşınmazlar (sair haklar saklı)
                           </div>
                         </button>
                         <button
                           type="button"
-                          onClick={() => updateConfig({ sozlesmeSekli: 'noter_onayli' })}
+                          onClick={() => updateConfig({ taksimKapsami: 'tam_tereke' })}
                           className={`p-2 rounded-lg border text-left transition ${
-                            config.sozlesmeSekli === 'noter_onayli'
+                            config.taksimKapsami === 'tam_tereke'
                               ? 'border-blue-600 bg-blue-50/70 dark:bg-blue-950/40 dark:border-blue-500'
                               : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900'
                           }`}
                         >
                           <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                            Noter Onaylı Şekil
+                            Tüm Tereke Taksimi
                           </div>
                           <div className="text-[10px] text-slate-500 dark:text-slate-400">
-                            Noter imza tasdiki
+                            Nihai tasfiye ve karşılıklı tam ibra
                           </div>
                         </button>
                       </div>
@@ -783,21 +857,74 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
 
                     <div>
                       <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 block mb-1">
-                        Tapu Harç ve Masraf Paylaşımı (Madde 5)
+                        İvaz Ödeme Vadesi / Koşulu (Madde 3.2)
                       </label>
-                      <select
-                        value={config.masrafPaylasimSekli}
-                        onChange={(e) =>
-                          updateConfig({
-                            masrafPaylasimSekli: e.target.value as PartitionContractConfig['masrafPaylasimSekli'],
-                          })
-                        }
+                      <input
+                        type="text"
+                        value={config.ivazOdemeVadesi || ''}
+                        onChange={(e) => updateConfig({ ivazOdemeVadesi: e.target.value })}
+                        placeholder="Örn: Tapu devir ve tescil işlemlerinden en geç 3 (üç) iş günü önce"
                         className="w-full p-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
-                      >
-                        <option value="hisse_orani">Miras Payları Oranında</option>
-                        <option value="esit">Tüm Mirasçılar Arasında Eşit</option>
-                        <option value="alan_odeyecek">Taşınmazı İktisap Eden Öder</option>
-                      </select>
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 block mb-1">
+                          Zilyetlik Teslim Esası (Madde 6.1)
+                        </label>
+                        <select
+                          value={config.teslimEsasi || 'tescil_aninda'}
+                          onChange={(e) =>
+                            updateConfig({
+                              teslimEsasi: e.target.value as PartitionContractConfig['teslimEsasi'],
+                            })
+                          }
+                          className="w-full p-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
+                        >
+                          <option value="tescil_aninda">Tapu Tescili İle Birlikte</option>
+                          <option value="imza_aninda">Noter İmza Tarihinde</option>
+                          <option value="ozel_tarih">Belirli Bir Tarihte</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 block mb-1">
+                          Harç ve Masraf Paylaşımı (Madde 6.2)
+                        </label>
+                        <select
+                          value={config.masrafPaylasimSekli}
+                          onChange={(e) =>
+                            updateConfig({
+                              masrafPaylasimSekli: e.target.value as PartitionContractConfig['masrafPaylasimSekli'],
+                            })
+                          }
+                          className="w-full p-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
+                        >
+                          <option value="hisse_orani">Miras Payları Oranında</option>
+                          <option value="esit">Tüm Mirasçılar Arasında Eşit</option>
+                          <option value="alan_odeyecek">Taşınmazı İktisap Eden Öder</option>
+                        </select>
+                      </div>
+
+                      {config.teslimEsasi === 'ozel_tarih' && (
+                        <div className="sm:col-span-2">
+                          <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 block mb-1">
+                            Fiili Zilyetlik Teslim Tarihi
+                          </label>
+                          <input
+                            id="contract-teslim-tarihi"
+                            type="date"
+                            value={toDateInputValue(config.teslimTarihi)}
+                            onChange={(e) =>
+                              updateConfig({
+                                teslimTarihi: formatDateFromInput(e.target.value),
+                              })
+                            }
+                            className="w-full p-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-mono"
+                          />
+                        </div>
+                      )}
                     </div>
 
                     <div className="space-y-3 pt-1 border-t border-slate-100 dark:border-slate-800">
@@ -962,11 +1089,23 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
                   </p>
                 </header>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] border border-slate-200 dark:border-slate-800 rounded-lg p-3 bg-slate-50/60 dark:bg-slate-800/40 print:bg-white">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-[11px] border border-slate-200 dark:border-slate-800 rounded-lg p-3 bg-slate-50/60 dark:bg-slate-800/40 print:bg-white">
                   <div>
                     <span className="text-slate-500 block text-[10px]">Düzenleme Şekli</span>
                     <strong className="text-slate-900 dark:text-slate-100">
                       {vm.sozlesmeSekliLabel}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block text-[10px]">Düzenleyen Noterlik</span>
+                    <strong className="text-slate-900 dark:text-slate-100">
+                      {vm.noterlikStr}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block text-[10px]">Taksim Kapsamı</span>
+                    <strong className="text-slate-900 dark:text-slate-100">
+                      {vm.kapsamLabel}
                     </strong>
                   </div>
                   <div>
@@ -975,8 +1114,8 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
                       {vm.duzenlemeYeriStr} — {vm.duzenlemeTarihiStr}
                     </strong>
                   </div>
-                  <div>
-                    <span className="text-slate-500 block text-[10px]">Tereke / İvaz</span>
+                  <div className="sm:col-span-2">
+                    <span className="text-slate-500 block text-[10px]">Toplam Tereke / Nakit İvaz</span>
                     <strong className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
                       {vm.totalPortfolioStr} / {vm.totalIvazStr}
                     </strong>
@@ -985,11 +1124,14 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
 
                 <section className="space-y-2.5">
                   <h3 className="text-xs font-extrabold uppercase tracking-wide border-b border-slate-200 dark:border-slate-700 pb-1">
-                    MADDE 1: TARAFLAR VE MİRASBIRAKAN (MURİS)
+                    MADDE 1: TARAFLAR, MİRASBIRAKAN (MURİS) VE MİRASÇILIK BELGESİ BİLGİLERİ
                   </h3>
                   <p>
                     <strong>1.1. Mirasbırakan (Muris):</strong> {vm.vefatTarihiStr} tarihinde vefat eden, son yerleşim yeri {vm.sonYerlesimStr} olan muris <strong>{vm.murisAdSoyad}</strong>
-                    {vm.murisKimlikDetay ? ` (${vm.murisKimlikDetay})` : ''} hakkında tanzim edilen {vm.verasetBilgisiStr} gereğince yasal/atanmış mirasçı sıfatını haiz tüm mirasçılar aşağıda kimlik ve tebligat bilgileriyle taraf olarak yer almaktadır:
+                    {vm.murisKimlikDetay ? ` (${vm.murisKimlikDetay})` : ''} hakkında tanzim edilen {vm.verasetBilgisiStr} gereğince yasal/atanmış mirasçı sıfatını haiz tüm mirasçılar aşağıda kimlik, temsil ve tebligat bilgileriyle taraf olarak yer almaktadır:
+                  </p>
+                  <p>
+                    <strong>1.2. Taraf Mirasçılar (Tüm Mirasçıların Eksiksiz Katılımı - TMK md. 676):</strong>
                   </p>
 
                   <div className="overflow-x-auto">
@@ -997,9 +1139,9 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
                       <thead>
                         <tr className="bg-slate-100 dark:bg-slate-800 print:bg-slate-100">
                           <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 text-center">No</th>
-                          <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2">Adı Soyadı</th>
+                          <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2">Adı Soyadı / Temsil</th>
                           <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 font-mono">T.C. No</th>
-                          <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2">Tebligat Adresi</th>
+                          <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2">Tebligat Adresi / IBAN</th>
                           <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 text-center font-mono">Pay</th>
                           <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 text-right font-mono">Hak Ediş</th>
                         </tr>
@@ -1010,14 +1152,22 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
                             <td className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 text-center font-mono tabular-nums">
                               {p.index}
                             </td>
-                            <td className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 font-semibold">
-                              {p.adSoyad}
+                            <td className="border border-slate-300 dark:border-slate-700 py-1.5 px-2">
+                              <div className="font-semibold">{p.adSoyad}</div>
+                              <div className="text-[10px] text-slate-500 dark:text-slate-400">
+                                {p.temsilOzet}
+                              </div>
                             </td>
                             <td className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 font-mono tabular-nums">
                               {p.tcKimlik}
                             </td>
                             <td className="border border-slate-300 dark:border-slate-700 py-1.5 px-2">
-                              {p.adres}
+                              <div>{p.adres}</div>
+                              {p.iban && (
+                                <div className="text-[10px] font-mono text-slate-600 dark:text-slate-400">
+                                  IBAN: {p.iban}
+                                </div>
+                              )}
                             </td>
                             <td className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 text-center font-mono tabular-nums font-bold">
                               {p.hisseOrani}
@@ -1034,19 +1184,22 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
 
                 <section className="space-y-2">
                   <h3 className="text-xs font-extrabold uppercase tracking-wide border-b border-slate-200 dark:border-slate-700 pb-1">
-                    MADDE 2: SÖZLEŞMENİN KONUSU VE HUKUKİ DAYANAĞI
+                    MADDE 2: SÖZLEŞMENİN KONUSU, HUKUKİ NİTELİĞİ VE KAPSAMI
                   </h3>
                   <p>
-                    İşbu sözleşmenin konusu; muris {vm.murisAdSoyad}’dan tüm mirasçılara elbirliği halinde intikal eden ve dökümü Madde 3’te yer alan taşınmaz malların, <strong>4721 sayılı Türk Medeni Kanunu’nun 676. maddesi</strong> uyarınca bütün mirasçıların ortak iradesi ve anlaşması suretiyle taksim edilmesi, elbirliği mülkiyetinin sona erdirilmesi ve tapu siciline müstakil veya kararlaştırılan paylı mülkiyet esaslarına göre tescilinin sağlanmasıdır.
+                    <strong>2.1.</strong> İşbu sözleşmenin konusu; muris {vm.murisAdSoyad}’dan tüm mirasçılara elbirliği halinde intikal eden ve dökümü Madde 3’te yer alan taşınmaz malların, <strong>4721 sayılı Türk Medeni Kanunu’nun 676. maddesi</strong> uyarınca bütün mirasçıların ortak iradesi ve anlaşması suretiyle rızai olarak taksim edilmesi, elbirliği mülkiyetinin sona erdirilmesi ve tapu siciline müstakil veya kararlaştırılan paylı mülkiyet esaslarına göre tescilinin sağlanmasıdır.
+                  </p>
+                  <p>
+                    <strong>2.2. Kapsam:</strong> {vm.kapsamClause}
                   </p>
                 </section>
 
                 <section className="space-y-2.5">
                   <h3 className="text-xs font-extrabold uppercase tracking-wide border-b border-slate-200 dark:border-slate-700 pb-1">
-                    MADDE 3: TAŞINMAZ MALLARIN PAYLAŞIM VE NAKİT İVAZ (DENKLEŞTİRME) ESASLARI
+                    MADDE 3: TAŞINMAZLARIN PAYLAŞIMI VE NAKİT İVAZ (DENKLEŞTİRME) PLANI
                   </h3>
                   <p>
-                    <strong>3.1. Taşınmazların Paylaşım Planı:</strong>
+                    <strong>3.1. Taşınmazların Özgülenme (Tahsis) Planı:</strong> Taraflar, aşağıda ada, parsel, yüzölçümü ve taksim değerleri yazılı taşınmazların mevcut hukuki ve fiili durumları ile hizalarında gösterilen mirasçı(lar)a özgülenmesini kabul etmişlerdir:
                   </p>
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-[11px] border-collapse border border-slate-300 dark:border-slate-700">
@@ -1056,8 +1209,8 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
                           <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2">Ada / Parsel &amp; Konum</th>
                           <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2">Nitelik</th>
                           <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 text-right font-mono">Alan</th>
-                          <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 text-right font-mono">Değer</th>
-                          <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2">Tescil ve İktisap Eden(ler)</th>
+                          <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 text-right font-mono">Taksim Değeri</th>
+                          <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2">Tescil Biçimi ve İktisap Eden(ler)</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1090,7 +1243,7 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
                   </div>
 
                   <p>
-                    <strong>3.2. Nakit Denkleştirme (İvaz) Ödeme Planı:</strong> Taşınmaz değerleri arasındaki farkların giderilmesi amacıyla aşağıdaki nakit denkleştirme bedelleri, tapu devir ve tescil işlemlerinden en geç 3 (üç) iş günü önce alacaklı mirasçıların banka IBAN hesaplarına "Miras Taksim İvaz Denkleştirme Bedeli" açıklamasıyla ödenecektir:
+                    <strong>3.2. Nakit Denkleştirme (İvaz) Ödeme Planı:</strong> Değer farklarının giderilmesi amacıyla aşağıdaki nakit denkleştirme bedelleri, <strong>{vm.ivazOdemeVadesiStr}</strong> alacaklı mirasçıların banka IBAN hesaplarına "Miras Taksim İvaz Denkleştirme Bedeli" açıklamasıyla ödenecektir:
                   </p>
 
                   {vm.equalizationRows.length > 0 ? (
@@ -1099,9 +1252,9 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
                         <thead>
                           <tr className="bg-slate-100 dark:bg-slate-800 print:bg-slate-100">
                             <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 text-center">Sıra</th>
-                            <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2">Ödeyecek Borçlu</th>
-                            <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2">Tahsil Edecek Alacaklı</th>
-                            <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 text-right font-mono">Tutar</th>
+                            <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2">Ödeyecek Borçlu Mirasçı</th>
+                            <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2">Tahsil Edecek Alacaklı Mirasçı</th>
+                            <th className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 text-right font-mono">Denkleştirme Tutarı</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -1114,7 +1267,12 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
                                 {row.debtorName}
                               </td>
                               <td className="border border-slate-300 dark:border-slate-700 py-1.5 px-2">
-                                {row.creditorName}
+                                <div>{row.creditorName}</div>
+                                {row.creditorIban && (
+                                  <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                                    IBAN: {row.creditorIban}
+                                  </div>
+                                )}
                               </td>
                               <td className="border border-slate-300 dark:border-slate-700 py-1.5 px-2 text-right font-mono tabular-nums font-bold">
                                 {row.amountStr}
@@ -1146,47 +1304,72 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
 
                 <section className="space-y-1.5">
                   <h3 className="text-xs font-extrabold uppercase tracking-wide border-b border-slate-200 dark:border-slate-700 pb-1">
-                    MADDE 4: ELBİRLİĞİ MÜLKİYETİNİN SONA ERMESİ VE TAPU TESCİL TAAHHÜDÜ
+                    MADDE 4: ELBİRLİĞİ MÜLKİYETİNİN SONA ERMESİ, TAPU TESCİLİ VE İFA YÜKÜMLÜLÜĞÜ
                   </h3>
                   <p>
-                    İşbu sözleşmenin bütün mirasçılar tarafından imzalanması ile birlikte, yukarıda sayılan taşınmazlar üzerindeki elbirliği mülkiyeti sona ermiş sayılır. Taraflar, sözleşmede kendilerine tahsis edilmeyen diğer taşınmazlar yönünden tapu müdürlüklerinde ferağ takriri ve muvafakat vereceklerini, tescil işlemlerinin önünü açacaklarını ve işbu sözleşmeye konu taşınmazlar hakkında ortaklığın giderilmesi (izale-i şüyu) davası açmayacaklarını gayrikabili rücu kabul ve taahhüt ederler.
+                    <strong>4.1.</strong> İşbu noter onaylı sözleşmenin tüm mirasçılar tarafından imzalanması ile birlikte, yukarıda sayılan taşınmazlar üzerindeki elbirliği mülkiyeti sona ermiş sayılır. Tapu Sicil Tüzüğü’nün 20/b maddesi gereğince sözleşme, iktisap eden mirasçı(lar) adına ilgili Tapu Müdürlüklerinde doğrudan tescil talebine esas teşkil eder; gerekli görülmesi halinde tüm taraflar tapu müdürlüklerinde ferağ takriri ve muvafakat vereceklerini kabul ve taahhüt ederler.
+                  </p>
+                  <p>
+                    <strong>4.2.</strong> Taraflar, sözleşmede kendilerine tahsis edilmeyen taşınmazlar hakkında ortaklığın giderilmesi (izale-i şüyu) davası açmayacaklarını taahhüt eder. Mirasçılardan birinin sözleşme gereğince tapu devir veya tescil yükümlülüğünü yerine getirmekten kaçınması halinde, diğer mirasçı(lar) işbu noter onaylı sözleşmeye dayanarak <strong>Tapu İptali ve Tescil Davası</strong> açma ve cebri icra yoluyla tescil talep etme hakkına sahiptir.
                   </p>
                 </section>
 
                 <section className="space-y-1.5">
                   <h3 className="text-xs font-extrabold uppercase tracking-wide border-b border-slate-200 dark:border-slate-700 pb-1">
-                    MADDE 5: TAPU HARÇLARI, VERGİ VE MASRAFLAR
+                    MADDE 5: ÖZGÜR İRADE, DEĞER KABULÜ, SAKLI PAY VE İBRA BEYANI
                   </h3>
-                  <p>{vm.masrafClause}</p>
+                  <p>
+                    Taraflar, taksime konu taşınmazların rayiç değerlerini ve yüzölçümlerini bilerek ve inceleyerek işbu paylaşım planına serbest iradeleriyle rıza gösterdiklerini; sözleşmenin kurulmasında herhangi bir hata, hile, korkutma (irade fesadı) veya aşırı yararlanma (gabin) bulunmadığını, saklı pay kurallarına ve mirasta denkleştirme esaslarına aykırılık iddiasında bulunmayacaklarını kabul ederler.{' '}
+                    {vm.isTamTereke
+                      ? 'Taraflar, işbu sözleşmede kararlaştırılan taşınmaz tahsisleri ve ivaz ödemelerinin eksiksiz ifa edilmesi kaydıyla muris terekesi yönünden birbirlerini gayrikabili rücu ibra ettiklerini beyan ederler.'
+                      : 'Taraflar, işbu sözleşme kapsamındaki taşınmazların değerlemesi ve paylaşımı yönünden birbirlerini ibra ettiklerini; sözleşme kapsamı dışında kalan sair tereke varlıkları üzerindeki miras haklarının ise saklı olduğunu kabul ederler.'}
+                  </p>
                 </section>
 
                 <section className="space-y-1.5">
                   <h3 className="text-xs font-extrabold uppercase tracking-wide border-b border-slate-200 dark:border-slate-700 pb-1">
-                    MADDE 6: UYUŞMAZLIKLARIN ÇÖZÜMÜ, ARABULUCULUK VE YETKİLİ MAHKEME
+                    MADDE 6: ZİLYETLİK TESLİMİ, VERGİ, TAPU HARÇLARI VE NOTER GİDERLERİ
                   </h3>
                   <p>
-                    Taraflar işbu sözleşmeden doğabilecek her türlü ihtilafı öncelikle iyi niyet ve ailevi uzlaşı çerçevesinde çözümlemeyi kabul eder. Çözüm sağlanamaması halinde yargı yoluna başvurmadan önce zorunlu arabuluculuk sürecine başvurulacağı; yargılama gerekmesi halinde ise TMK ve HMK uyarınca görevli Sulh Hukuk Mahkemesi ile murisin son yerleşim yeri ({vm.sonYerlesimStr}) mahkemelerinin yetkili olduğu taraflarca bilinmektedir.
+                    <strong>6.1. Zilyetlik ve Kullanım Teslimi:</strong> {vm.teslimClause}
+                  </p>
+                  <p>
+                    <strong>6.2. Vergi ve Masraflar:</strong> Veraset ve İntikal Vergisi yönünden murisin terekesine ilişkin yasal yükümlülükler miras payları oranında yerine getirilir. {vm.masrafClause}
+                  </p>
+                </section>
+
+                <section className="space-y-1.5">
+                  <h3 className="text-xs font-extrabold uppercase tracking-wide border-b border-slate-200 dark:border-slate-700 pb-1">
+                    MADDE 7: UYUŞMAZLIKLARIN ÇÖZÜMÜ, ARABULUCULUK VE YETKİLİ MAHKEME
+                  </h3>
+                  <p>
+                    Taraflar işbu sözleşmeden doğabilecek her türlü ihtilafı öncelikle iyi niyet ve ailevi uzlaşı çerçevesinde çözümlemeyi kabul eder. Çözüm sağlanamaması halinde yargı yoluna başvurmadan önce zorunlu arabuluculuk sürecine başvurulacağı; yargılama gerekmesi halinde ise TMK ve HMK uyarınca görevli mahkemeler ile murisin son yerleşim yeri ({vm.sonYerlesimStr}) mahkemelerinin yetkili olduğu taraflarca bilinmektedir.
                   </p>
                 </section>
 
                 <section className="space-y-3">
                   <h3 className="text-xs font-extrabold uppercase tracking-wide border-b border-slate-200 dark:border-slate-700 pb-1">
-                    MADDE 7: SÖZLEŞME ŞEKLİ, YÜRÜRLÜK VE İMZALAR
+                    MADDE 8: NOTER ONAYI, YÜRÜRLÜK VE İMZA BLOĞU
                   </h3>
-                  <p>{vm.sozlesmeSekliClause}</p>
                   <p>
-                    Toplam 7 (yedi) maddeden ibaret işbu Miras Taksim Sözleşmesi, tüm mirasçılar tarafından okunup anlaşıldıktan sonra {vm.duzenlemeTarihiStr} tarihinde {vm.duzenlemeYeriStr} mahallinde serbest iradeyle imza altına alınarak yürürlüğe girmiştir.
+                    <strong>8.1.</strong> {vm.sozlesmeSekliClause}
+                  </p>
+                  <p>
+                    <strong>8.2.</strong> Toplam 8 (sekiz) maddeden ibaret işbu Noter Onaylı Miras Taksim Sözleşmesi, tüm mirasçılar tarafından okunup anlaşıldıktan sonra {vm.duzenlemeTarihiStr} tarihinde {vm.duzenlemeYeriStr} mahallinde, {vm.noterlikStr} nezdinde serbest iradeyle imza altına alınarak yürürlüğe girmiştir.
                   </p>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                     {vm.parties.map((p) => (
                       <div
                         key={p.id}
-                        className="p-3 rounded-lg border border-slate-300 dark:border-slate-700 space-y-3 break-inside-avoid"
+                        className="p-3 rounded-lg border border-slate-300 dark:border-slate-700 space-y-2.5 break-inside-avoid"
                       >
                         <div>
                           <div className="text-xs font-bold">
                             MİRASÇI {p.index}: {p.adSoyad}
+                          </div>
+                          <div className="text-[10.5px] text-slate-600 dark:text-slate-400">
+                            {p.temsilOzet}
                           </div>
                           <div className="text-[10.5px] font-mono tabular-nums text-slate-600 dark:text-slate-400">
                             T.C.: {p.tcKimlik} · Pay: {p.hisseOrani}
@@ -1197,6 +1380,25 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
                         </div>
                       </div>
                     ))}
+                  </div>
+
+                  <div className="mt-4 border border-slate-300 dark:border-slate-700 rounded-lg overflow-hidden text-[11px] break-inside-avoid">
+                    <div className="bg-slate-100 dark:bg-slate-800 print:bg-slate-100 px-3 py-1.5 font-extrabold text-center border-b border-slate-300 dark:border-slate-700">
+                      NOTERLİK ONAY VE İMZA TASDİK ŞERHİ
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-slate-300 dark:divide-slate-700">
+                      <div className="p-3 space-y-1">
+                        <div>
+                          <strong>Düzenleyen Noterlik:</strong> {vm.noterlikStr}
+                        </div>
+                        <div>
+                          <strong>Yevmiye No / Tarih:</strong> ..................... / {vm.duzenlemeTarihiStr}
+                        </div>
+                      </div>
+                      <div className="p-3 min-h-[68px]">
+                        <strong>Noter İmza ve Mührü:</strong>
+                      </div>
+                    </div>
                   </div>
                 </section>
               </article>
