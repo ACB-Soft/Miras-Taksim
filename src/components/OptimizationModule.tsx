@@ -6,7 +6,7 @@ import {
   assignParcelToHeir,
   assignParcelToBranch,
 } from '../utils/binPacking';
-import { formatCurrency, formatArea, parseFraction, computeHeirEntitlements } from '../utils/fractionEngine';
+import { formatCurrency, formatArea } from '../utils/fractionEngine';
 import {
   Scale,
   ArrowRight,
@@ -73,41 +73,6 @@ export const OptimizationModule: React.FC<OptimizationModuleProps> = ({
     }));
   }, [branches, heirs]);
 
-  // Build direct 2. Kuşak heirs from branches when user stops at 2. Kuşak
-  const buildDirectHeirsFromBranches = (): Heir[] => {
-    const validBranches = (branches || []).filter(
-      (b) => parseFraction(b.kokHisseOrani).valueOf() > 0
-    );
-    const rawHeirs: Heir[] = validBranches.map((b) => ({
-      id: 'h_' + b.id,
-      adSoyad: b.adSoyad.trim() || '2. Kuşak Malik',
-      tcKimlik: '',
-      telefon: '',
-      kusak: 2,
-      kokMurisKolId: b.id,
-      kolIciPayOrani: '1/1',
-      hisseOrani: b.kokHisseOrani.trim(),
-      sadeceNakitIstiyor: false,
-    }));
-    return computeHeirEntitlements(rawHeirs, parcels).updatedHeirs;
-  };
-
-  // Resolve effective heirs (auto-promoting 2. Kuşak branches if no sub-heirs exist yet)
-  const resolveEffectiveHeirs = (): Heir[] | null => {
-    if (heirs.length > 0) return heirs;
-    if (branches && branches.length > 0) {
-      const directHeirs = buildDirectHeirsFromBranches();
-      if (directHeirs.length > 0) {
-        if (onUpdateHeirs) onUpdateHeirs(directHeirs);
-        setOptNotice(
-          'Alt kuşak girilmediği için tanımlı 2. Kuşak kolları doğrudan mirasçı (malik) olarak taksime dahil edildi.'
-        );
-        return directHeirs;
-      }
-    }
-    return null;
-  };
-
   // Run or Reset Optimization for both scenarios
   const handleRunOptimization = () => {
     setOptNotice(null);
@@ -116,14 +81,13 @@ export const OptimizationModule: React.FC<OptimizationModuleProps> = ({
       return;
     }
 
-    const effectiveHeirs = resolveEffectiveHeirs();
-    if (!effectiveHeirs || effectiveHeirs.length === 0) {
-      setOptNotice('Optimizasyon yapabilmek için en az 1 mirasçı veya geçerli hisseye sahip 2. Kuşak kolu girilmelidir.');
+    if (heirs.length === 0) {
+      setOptNotice('Optimizasyon yapabilmek için "Veraset & Malikler" sekmesinde en az 1 mirasçı veya veraset kolu tanımlı olmalıdır.');
       return;
     }
 
-    const newPure = runTaksimOptimization(parcels, effectiveHeirs, 'pure_independent');
-    const newSibling = runTaksimOptimization(parcels, effectiveHeirs, 'sibling_consolidation');
+    const newPure = runTaksimOptimization(parcels, heirs, 'pure_independent');
+    const newSibling = runTaksimOptimization(parcels, heirs, 'sibling_consolidation');
 
     onUpdateScenarios(
       {
@@ -509,25 +473,15 @@ export const OptimizationModule: React.FC<OptimizationModuleProps> = ({
             Taksim Hesabı Henüz Başlatılmadı
           </h3>
           <p className="text-xs text-slate-500 max-w-md mx-auto">
-            {heirs.length === 0 && branches.length > 0
-              ? 'Alt kuşak (3. Kuşak) girilmemiş olsa da tanımlı 2. Kuşak kolları doğrudan malik kabul edilerek hesaplama başlatılabilir.'
-              : 'Aşağıdaki butona tıklayarak algoritmanın tavsiye ettiği dağıtımı oluşturabilir veya doğrudan parselleri mirasçılara / veraset kollarına kendiniz atamaya başlayabilirsiniz.'}
+            Aşağıdaki butona tıklayarak mevcut {heirs.length} mirasçı için dengeli dağıtımı oluşturabilir veya doğrudan parselleri mirasçılara / veraset kollarına kendiniz atamaya başlayabilirsiniz.
           </p>
-          {heirs.length === 0 && branches.length > 0 && (
-            <div className="max-w-lg mx-auto p-3 rounded-lg bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900 text-[11px] text-blue-900 dark:text-blue-200">
-              <strong>Algılanan 2. Kuşak Kolları:</strong>{' '}
-              {branches.map((b) => `${b.adSoyad} (${b.kokHisseOrani})`).join(', ')}
-            </div>
-          )}
           <div className="pt-1">
             <button
               onClick={handleRunOptimization}
               className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition shadow-sm"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              {heirs.length === 0 && branches.length > 0
-                ? '2. Kuşak Kolları ile Taksimi Başlat'
-                : 'Otomatik Taksim Dağıtımını Başlat'}
+              Otomatik Taksim Dağıtımını Başlat
             </button>
           </div>
         </div>

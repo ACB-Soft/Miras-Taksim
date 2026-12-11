@@ -14,7 +14,8 @@ import {
   saveProjectToLibrary,
 } from './utils/storage';
 import { exportProjectToZip, importProjectFromZip } from './utils/zipArchive';
-import { computeHeirEntitlements, calculateNetShareFromRelative } from './utils/fractionEngine';
+import { syncBranchesAndHeirs } from './utils/fractionEngine';
+import { resyncScenarioWithUpdatedHeirs } from './utils/binPacking';
 import { Header } from './components/Header';
 import { Sidebar, ActiveModule } from './components/Sidebar';
 import { HomeTab } from './components/HomeTab';
@@ -26,6 +27,12 @@ import {
   ContractDocumentTab,
 } from './components/ContractsAndNotaryModule';
 import { ArchiveModule } from './components/ArchiveModule';
+
+const INITIAL_BRANCHES = [
+  { id: 'Kol-1', adSoyad: '1. Veraset Kolu', kokHisseOrani: '1/3' },
+  { id: 'Kol-2', adSoyad: '2. Veraset Kolu', kokHisseOrani: '1/3' },
+  { id: 'Kol-3', adSoyad: '3. Veraset Kolu', kokHisseOrani: '1/3' },
+];
 
 const INITIAL_PROJECT_STATE: ProjectState = {
   projectName: 'Miras Taksim ve Fiili Kullanım Yönetimi',
@@ -39,12 +46,8 @@ const INITIAL_PROJECT_STATE: ProjectState = {
     4: '4. Kuşak (Mirasçılar)',
   },
   parcels: [],
-  branches: [
-    { id: 'Kol-1', adSoyad: '1. Veraset Kolu', kokHisseOrani: '1/3' },
-    { id: 'Kol-2', adSoyad: '2. Veraset Kolu', kokHisseOrani: '1/3' },
-    { id: 'Kol-3', adSoyad: '3. Veraset Kolu', kokHisseOrani: '1/3' },
-  ],
-  heirs: [],
+  branches: INITIAL_BRANCHES,
+  heirs: syncBranchesAndHeirs(INITIAL_BRANCHES, [], []),
   selectedScenarioMode: 'pure_independent',
   scenarios: {},
 };
@@ -53,9 +56,24 @@ function hasMeaningfulData(p: ProjectState): boolean {
   return Boolean(
     p.id ||
       p.parcels.length > 0 ||
-      p.heirs.length > 0 ||
       (p.projectName && p.projectName !== INITIAL_PROJECT_STATE.projectName)
   );
+}
+
+function resyncScenariosMap(
+  scenarios: ProjectState['scenarios'],
+  parcels: ProjectState['parcels'],
+  heirs: ProjectState['heirs']
+): ProjectState['scenarios'] {
+  if (!scenarios) return {};
+  return {
+    pure_independent: scenarios.pure_independent
+      ? resyncScenarioWithUpdatedHeirs(scenarios.pure_independent, parcels, heirs)
+      : undefined,
+    sibling_consolidation: scenarios.sibling_consolidation
+      ? resyncScenarioWithUpdatedHeirs(scenarios.sibling_consolidation, parcels, heirs)
+      : undefined,
+  };
 }
 
 export default function App() {
@@ -80,7 +98,15 @@ export default function App() {
         ]);
         setSavedProjects(library);
         if (saved && saved.parcels) {
-          setProject(saved);
+          const syncedHeirs = syncBranchesAndHeirs(
+            saved.branches || [],
+            saved.heirs || [],
+            saved.parcels || []
+          );
+          setProject({
+            ...saved,
+            heirs: syncedHeirs,
+          });
         }
       } catch (err) {
         console.error('Storage load failed:', err);
@@ -118,9 +144,16 @@ export default function App() {
   };
 
   const handleOpenProject = async (target: ProjectState) => {
+    const syncedHeirs = syncBranchesAndHeirs(
+      target.branches || [],
+      target.heirs || [],
+      target.parcels || []
+    );
     const normalized: ProjectState = {
       ...target,
       id: target.id || 'proj_' + Date.now().toString(36),
+      heirs: syncedHeirs,
+      scenarios: resyncScenariosMap(target.scenarios, target.parcels || [], syncedHeirs),
     };
     setProject(normalized);
     const updatedLibrary = await saveProjectToLibrary(normalized);
@@ -159,9 +192,16 @@ export default function App() {
       imported = await importProjectFromZip(file);
     }
 
+    const syncedHeirs = syncBranchesAndHeirs(
+      imported.branches || [],
+      imported.heirs || [],
+      imported.parcels || []
+    );
     const withId: ProjectState = {
       ...imported,
       id: imported.id || 'proj_' + Date.now().toString(36),
+      heirs: syncedHeirs,
+      scenarios: resyncScenariosMap(imported.scenarios, imported.parcels || [], syncedHeirs),
       createdAt: imported.createdAt || new Date().toISOString(),
       lastSaved: new Date().toISOString(),
     };
@@ -178,60 +218,44 @@ export default function App() {
   // Update handlers
   const handleUpdateParcels = (newParcels: any[]) => {
     setProject((prev) => {
-      const { updatedHeirs } = computeHeirEntitlements(prev.heirs, newParcels);
+      const updatedHeirs = syncBranchesAndHeirs(prev.branches, prev.heirs, newParcels);
       return {
         ...prev,
         id: prev.id || 'proj_' + Date.now().toString(36),
         parcels: newParcels,
         heirs: updatedHeirs,
+        scenarios: resyncScenariosMap(prev.scenarios, newParcels, updatedHeirs),
       };
     });
   };
 
   const handleUpdateHeirs = (newHeirs: any[]) => {
     setProject((prev) => {
-      const { updatedHeirs } = computeHeirEntitlements(newHeirs, prev.parcels);
+      const updatedHeirs = syncBranchesAndHeirs(prev.branches, newHeirs, prev.parcels);
       return {
         ...prev,
         id: prev.id || 'proj_' + Date.now().toString(36),
         heirs: updatedHeirs,
+        scenarios: resyncScenariosMap(prev.scenarios, prev.parcels, updatedHeirs),
       };
     });
   };
 
   const handleUpdateBranches = (newBranches: any[]) => {
     setProject((prev) => {
-      // If branch shares or names changed, cascade updates to linked heirs
-      const cascadedHeirs = prev.heirs.map((h) => {
-        const prevBr = prev.branches.find((b) => b.id === h.kokMurisKolId);
-        const br = newBranches.find((b) => b.id === h.kokMurisKolId);
-        if (!br) return h;
-
-        const branchHeirsCount = prev.heirs.filter((item) => item.kokMurisKolId === br.id).length;
-        const shouldSyncDirectName =
-          h.kusak === 2 &&
-          branchHeirsCount === 1 &&
-          prevBr &&
-          h.adSoyad.trim() === prevBr.adSoyad.trim();
-
-        const nextNet = h.kolIciPayOrani
-          ? calculateNetShareFromRelative(br.kokHisseOrani, h.kolIciPayOrani)
-          : h.hisseOrani;
-
-        return {
-          ...h,
-          adSoyad: shouldSyncDirectName ? br.adSoyad : h.adSoyad,
-          hisseOrani: nextNet,
-        };
-      });
-
-      const { updatedHeirs: finalHeirs } = computeHeirEntitlements(cascadedHeirs, prev.parcels);
+      const finalHeirs = syncBranchesAndHeirs(
+        newBranches,
+        prev.heirs,
+        prev.parcels,
+        prev.branches
+      );
 
       return {
         ...prev,
         id: prev.id || 'proj_' + Date.now().toString(36),
         branches: newBranches,
         heirs: finalHeirs,
+        scenarios: resyncScenariosMap(prev.scenarios, prev.parcels, finalHeirs),
       };
     });
   };

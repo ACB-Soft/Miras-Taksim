@@ -1,4 +1,5 @@
 import { ProjectState } from '../types';
+import { syncBranchesAndHeirs } from './fractionEngine';
 
 const DB_NAME = 'MirasTaksimDB';
 const DB_VERSION = 1;
@@ -13,6 +14,11 @@ export function createFreshProjectState(
   rootOwnerName = '1. Kuşak Mülk Sahibi'
 ): ProjectState {
   const now = new Date().toISOString();
+  const defaultBranches = [
+    { id: 'Kol-1', adSoyad: '1. Veraset Kolu', kokHisseOrani: '1/3' },
+    { id: 'Kol-2', adSoyad: '2. Veraset Kolu', kokHisseOrani: '1/3' },
+    { id: 'Kol-3', adSoyad: '3. Veraset Kolu', kokHisseOrani: '1/3' },
+  ];
   return {
     id: 'proj_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 6),
     projectName: projectName.trim() || 'Yeni Miras Taksim Projesi',
@@ -26,12 +32,8 @@ export function createFreshProjectState(
       4: '4. Kuşak (Mirasçılar)',
     },
     parcels: [],
-    branches: [
-      { id: 'Kol-1', adSoyad: '1. Veraset Kolu', kokHisseOrani: '1/3' },
-      { id: 'Kol-2', adSoyad: '2. Veraset Kolu', kokHisseOrani: '1/3' },
-      { id: 'Kol-3', adSoyad: '3. Veraset Kolu', kokHisseOrani: '1/3' },
-    ],
-    heirs: [],
+    branches: defaultBranches,
+    heirs: syncBranchesAndHeirs(defaultBranches, [], []),
     selectedScenarioMode: 'pure_independent',
     scenarios: {},
     createdAt: now,

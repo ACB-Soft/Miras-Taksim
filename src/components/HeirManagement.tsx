@@ -9,6 +9,9 @@ import {
   calculateRelativeShareFromNet,
   calculateBranchInternalShares,
   parseFraction,
+  areBranchesEquallySplit,
+  redistributeBranchesEqually,
+  areSubHeirsEquallySplit,
 } from '../utils/fractionEngine';
 import Fraction from 'fraction.js';
 import {
@@ -56,6 +59,7 @@ interface HeirFormData {
   hisseOrani: string;
   sadeceNakitIstiyor?: boolean;
   createNewBranch?: boolean;
+  autoEqualSplitInBranch?: boolean;
 }
 
 export const HeirManagement: React.FC<HeirManagementProps> = ({
@@ -132,6 +136,7 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
     hisseOrani: initialNetShare,
     sadeceNakitIstiyor: false,
     createNewBranch: false,
+    autoEqualSplitInBranch: true,
   });
 
   // Edit Heir Form Local State
@@ -166,24 +171,27 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
   const handleOpenAddForBranch = (branchId: string, defaultKusak: number = 3) => {
     const br = branches.find((b) => b.id === branchId);
     const branchRoot = br?.kokHisseOrani || '1/3';
-    const heirsInBranch = heirs.filter((h) => h.kokMurisKolId === branchId);
-    const branchStats = calculateBranchInternalShares(heirsInBranch, branchRoot);
+    const subHeirsInBranch = heirs.filter(
+      (h) => h.kokMurisKolId === branchId && h.kusak >= 3
+    );
+    const isBranchSubEqual = areSubHeirsEquallySplit(subHeirsInBranch);
+    const branchStats = calculateBranchInternalShares(subHeirsInBranch, branchRoot);
 
-    let defaultRelative = defaultKusak === 2 ? '1/1' : '1/2';
+    let defaultRelative = defaultKusak === 2 ? '1/1' : '1/1';
     if (defaultKusak >= 3) {
-      const one = new Fraction(1);
-      const remaining = one.sub(branchStats.totalInternalFraction);
-      if (remaining.equals(one)) {
-        defaultRelative = '1/1';
-      } else if (remaining.valueOf() > 0 && remaining.valueOf() < 1) {
-        defaultRelative = remaining.toFraction(true);
+      if (isBranchSubEqual) {
+        defaultRelative = new Fraction(1, subHeirsInBranch.length + 1).toFraction(true);
+      } else {
+        const one = new Fraction(1);
+        const remaining = one.sub(branchStats.totalInternalFraction);
+        defaultRelative =
+          remaining.valueOf() > 0 && remaining.valueOf() <= 1
+            ? remaining.toFraction(true)
+            : new Fraction(1, subHeirsInBranch.length + 1).toFraction(true);
       }
     }
 
     const calculatedNet = calculateNetShareFromRelative(branchRoot, defaultRelative);
-    const allBranchesHaveHeirs =
-      branches.length > 0 &&
-      branches.every((b) => heirs.some((h) => h.kokMurisKolId === b.id));
 
     setFormData({
       adSoyad: '',
@@ -195,88 +203,42 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
       kolIciPayOrani: defaultRelative,
       hisseOrani: calculatedNet,
       sadeceNakitIstiyor: false,
-      createNewBranch: defaultKusak === 2 && allBranchesHaveHeirs,
+      createNewBranch: defaultKusak === 2,
+      autoEqualSplitInBranch: defaultKusak >= 3 && isBranchSubEqual,
     });
     setIsAddModalOpen(true);
-  };
-
-  // Promote a single 2. Kuşak branch directly as a terminal heir (no 3. Kuşak needed)
-  const handlePromoteBranchAsDirectHeir = (branch: HeirBranch) => {
-    const existing = heirs.filter((h) => h.kokMurisKolId === branch.id);
-    if (existing.length > 0) {
-      setFeedbackBanner({
-        type: 'warning',
-        message: `${branch.adSoyad} kolunda zaten kayıtlı mirasçı bulunmaktadır.`,
-      });
-      return;
-    }
-
-    const rootShare = branch.kokHisseOrani?.trim() || '1/3';
-    const newHeir: Heir = {
-      id: 'h_' + Math.random().toString(36).substring(2, 9),
-      adSoyad: branch.adSoyad.trim() || '2. Kuşak Malik',
-      tcKimlik: '',
-      telefon: '',
-      kusak: 2,
-      kokMurisKolId: branch.id,
-      kolIciPayOrani: '1/1',
-      hisseOrani: rootShare,
-      sadeceNakitIstiyor: false,
-    };
-
-    onUpdateHeirs([...heirs, newHeir]);
-    setFeedbackBanner({
-      type: 'success',
-      message: `${branch.adSoyad} doğrudan 2. Kuşak mirasçı (malik) olarak eklendi.`,
-    });
-  };
-
-  // Promote all empty 2. Kuşak branches directly as terminal heirs
-  const handlePromoteAllEmptyBranchesToDirectHeirs = () => {
-    const emptyBranches = branches.filter(
-      (b) => !heirs.some((h) => h.kokMurisKolId === b.id)
-    );
-    if (emptyBranches.length === 0) return;
-
-    const promotedHeirs: Heir[] = emptyBranches.map((branch) => ({
-      id: 'h_' + Math.random().toString(36).substring(2, 9),
-      adSoyad: branch.adSoyad.trim() || '2. Kuşak Malik',
-      tcKimlik: '',
-      telefon: '',
-      kusak: 2,
-      kokMurisKolId: branch.id,
-      kolIciPayOrani: '1/1',
-      hisseOrani: branch.kokHisseOrani?.trim() || '1/3',
-      sadeceNakitIstiyor: false,
-    }));
-
-    onUpdateHeirs([...heirs, ...promotedHeirs]);
-    setFeedbackBanner({
-      type: 'success',
-      message: `${promotedHeirs.length} adet 2. Kuşak kolu alt kuşak olmaksızın doğrudan mirasçı olarak aktarıldı.`,
-    });
   };
 
   // When changing branch or relative share in Add Form
   const handleFormDataBranchChange = (branchId: string) => {
     const branchRoot = getBranchRootFraction(branchId);
-    let net = formData.hisseOrani;
+    const subHeirsInBranch = heirs.filter(
+      (h) => h.kokMurisKolId === branchId && h.kusak >= 3
+    );
+    const isEqual = areSubHeirsEquallySplit(subHeirsInBranch);
     if (formData.calcMode === 'relative') {
-      net = calculateNetShareFromRelative(branchRoot, formData.kolIciPayOrani || '1/1');
+      const rel = isEqual
+        ? new Fraction(1, subHeirsInBranch.length + 1).toFraction(true)
+        : formData.kolIciPayOrani || '1/1';
+      const net = calculateNetShareFromRelative(branchRoot, rel);
+      setFormData((prev) => ({
+        ...prev,
+        kokMurisKolId: branchId,
+        kolIciPayOrani: rel,
+        hisseOrani: net,
+        autoEqualSplitInBranch: isEqual,
+      }));
+      return;
     } else {
       const rel = calculateRelativeShareFromNet(formData.hisseOrani || '1/6', branchRoot);
       setFormData((prev) => ({
         ...prev,
         kokMurisKolId: branchId,
         kolIciPayOrani: rel,
+        autoEqualSplitInBranch: false,
       }));
       return;
     }
-    setFormData((prev) => ({
-      ...prev,
-      kokMurisKolId: branchId,
-      hisseOrani: net,
-    }));
   };
 
   const handleFormDataRelativeShareChange = (relShare: string) => {
@@ -351,7 +313,7 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
     }));
   };
 
-  // Save New Heir (supports both terminal 2. Kuşak and 3.+ Kuşak)
+  // Save New Heir (supports both 2. Kuşak branch creation and automatic 3.+ Kuşak split)
   const handleCreateHeir = (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.adSoyad || !formData.hisseOrani) return;
@@ -363,50 +325,122 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
     if (kusakNum === 2 && formData.createNewBranch) {
       const nextIdx = branches.length + 1;
       const newBranchId = `Kol-${nextIdx}-${Date.now().toString(36).slice(-3)}`;
+      const wasEqual = areBranchesEquallySplit(branches);
       const newBranch: HeirBranch = {
         id: newBranchId,
         adSoyad: trimmedName,
         kokHisseOrani: netShare,
       };
+      const updatedBranches = wasEqual
+        ? redistributeBranchesEqually([...branches, newBranch])
+        : [...branches, newBranch];
+      const finalBranchShare =
+        updatedBranches.find((b) => b.id === newBranchId)?.kokHisseOrani || netShare;
+
       const newHeir: Heir = {
-        id: 'h_' + Math.random().toString(36).substring(2, 9),
+        id: `h_${newBranchId}`,
         adSoyad: trimmedName,
         tcKimlik: formData.tcKimlik?.trim() || '',
         telefon: formData.telefon?.trim() || '',
         kusak: 2,
         kokMurisKolId: newBranchId,
         kolIciPayOrani: '1/1',
-        hisseOrani: netShare,
+        hisseOrani: finalBranchShare,
         sadeceNakitIstiyor: !!formData.sadeceNakitIstiyor,
       };
-      onUpdateBranches([...branches, newBranch]);
+      onUpdateBranches(updatedBranches);
       onUpdateHeirs([...heirs, newHeir]);
       setIsAddModalOpen(false);
       setFeedbackBanner({
         type: 'success',
-        message: `${trimmedName} yeni 2. Kuşak kolu ve doğrudan mirasçı olarak eklendi.`,
+        message: wasEqual
+          ? `${trimmedName} yeni 2. Kuşak kolu olarak eklendi ve tüm kolların kök hisseleri otomatik olarak 1/${updatedBranches.length} olarak güncellendi.`
+          : `${trimmedName} yeni 2. Kuşak kolu ve mirasçı olarak eklendi.`,
       });
       return;
     }
 
     const targetBranchId = formData.kokMurisKolId || branches[0]?.id || 'Kol-1';
     const targetBranch = branches.find((b) => b.id === targetBranchId);
-    const branchHasHeirs = heirs.some((h) => h.kokMurisKolId === targetBranchId);
+    const branchRoot = targetBranch?.kokHisseOrani || '1/3';
 
-    // If adding a direct 2. Kuşak heir to an empty branch with generic placeholder name, sync branch name & root share
-    if (kusakNum === 2 && targetBranch && !branchHasHeirs) {
-      const isGenericName = /^\d+\.\s*Veraset Kolu$/i.test(targetBranch.adSoyad.trim());
+    if (kusakNum === 2 && targetBranch) {
+      const subHeirsInTarget = heirs.filter(
+        (h) => h.kokMurisKolId === targetBranchId && h.kusak >= 3
+      );
+      if (subHeirsInTarget.length > 0) {
+        setFeedbackBanner({
+          type: 'warning',
+          message: `"${targetBranch.adSoyad}" kolunda ${subHeirsInTarget.length} alt kuşak mirasçı bulunduğu için 2. Kuşak tekil malik olarak güncellenemedi. Yeni 2. Kuşak kolu açabilir veya önce alt kuşakları kaldırabilirsiniz.`,
+        });
+        return;
+      }
+
+      // Update existing 2. Kuşak branch heir details directly
       const updatedBranches = branches.map((b) =>
         b.id === targetBranchId
           ? {
               ...b,
-              adSoyad: isGenericName ? trimmedName : b.adSoyad,
-              kokHisseOrani:
-                formData.calcMode === 'direct' ? netShare : b.kokHisseOrani,
+              adSoyad: trimmedName,
+              kokHisseOrani: formData.calcMode === 'direct' ? netShare : b.kokHisseOrani,
             }
           : b
       );
+      const updatedHeirs = heirs.map((h) =>
+        h.kokMurisKolId === targetBranchId && h.kusak === 2
+          ? {
+              ...h,
+              adSoyad: trimmedName,
+              tcKimlik: formData.tcKimlik?.trim() || h.tcKimlik,
+              telefon: formData.telefon?.trim() || h.telefon,
+              hisseOrani: formData.calcMode === 'direct' ? netShare : bOrRoot(targetBranch),
+              sadeceNakitIstiyor: !!formData.sadeceNakitIstiyor,
+            }
+          : h
+      );
       onUpdateBranches(updatedBranches);
+      onUpdateHeirs(updatedHeirs);
+      setIsAddModalOpen(false);
+      return;
+    }
+
+    const existingSubHeirs = heirs.filter(
+      (h) => h.kokMurisKolId === targetBranchId && h.kusak >= 3
+    );
+
+    if (formData.autoEqualSplitInBranch) {
+      const equalRel = new Fraction(1, existingSubHeirs.length + 1).toFraction(true);
+      const equalNet = calculateNetShareFromRelative(branchRoot, equalRel);
+
+      const rebalancedHeirs = heirs.map((h) =>
+        h.kokMurisKolId === targetBranchId && h.kusak >= 3
+          ? {
+              ...h,
+              kolIciPayOrani: equalRel,
+              hisseOrani: equalNet,
+            }
+          : h
+      );
+
+      const newHeir: Heir = {
+        id: 'h_' + Math.random().toString(36).substring(2, 9),
+        adSoyad: trimmedName,
+        tcKimlik: formData.tcKimlik?.trim() || '',
+        telefon: formData.telefon?.trim() || '',
+        kusak: kusakNum,
+        kokMurisKolId: targetBranchId,
+        kolIciPayOrani: equalRel,
+        hisseOrani: equalNet,
+        sadeceNakitIstiyor: !!formData.sadeceNakitIstiyor,
+      };
+
+      onUpdateHeirs([...rebalancedHeirs, newHeir]);
+      setIsAddModalOpen(false);
+      setFeedbackBanner({
+        type: 'success',
+        message: `${trimmedName} eklendi; koldaki ${existingSubHeirs.length + 1} mirasçının payı otomatik olarak ${equalRel} (net ${equalNet}) şeklinde eşitlendi.`,
+      });
+      return;
     }
 
     const newHeir: Heir = {
@@ -416,7 +450,7 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
       telefon: formData.telefon?.trim() || '',
       kusak: kusakNum,
       kokMurisKolId: targetBranchId,
-      kolIciPayOrani: kusakNum === 2 ? '1/1' : formData.kolIciPayOrani.trim(),
+      kolIciPayOrani: formData.kolIciPayOrani.trim(),
       hisseOrani: netShare,
       sadeceNakitIstiyor: !!formData.sadeceNakitIstiyor,
     };
@@ -424,6 +458,10 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
     onUpdateHeirs([...heirs, newHeir]);
     setIsAddModalOpen(false);
   };
+
+  function bOrRoot(br: HeirBranch): string {
+    return br.kokHisseOrani || '1/3';
+  }
 
   // Save Edit Heir
   const handleSaveEdit = (e: React.FormEvent) => {
@@ -434,14 +472,25 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
     const nextBranchId = editFormData.kokMurisKolId;
     const nextNet = editFormData.hisseOrani.trim();
     const nextRel = nextKusak === 2 ? '1/1' : editFormData.kolIciPayOrani.trim();
+    const nextName = editFormData.adSoyad.trim();
 
-    // If this is a sole direct 2. Kuşak heir on the branch and root share changed directly, keep branch in sync
-    const branchHeirsCount = heirs.filter((h) => h.kokMurisKolId === nextBranchId).length;
-    if (nextKusak === 2 && branchHeirsCount === 1) {
+    if (nextKusak === 2) {
+      const otherSubsInTarget = heirs.filter(
+        (h) => h.id !== editingHeir.id && h.kokMurisKolId === nextBranchId && h.kusak >= 3
+      );
+      if (otherSubsInTarget.length > 0) {
+        setFeedbackBanner({
+          type: 'warning',
+          message: `Bu kolda ${otherSubsInTarget.length} alt kuşak mirasçı daha bulunduğu için 2. Kuşağa geçiş yapılamadı. Önce kolun alt kuşaklarını kaldırın.`,
+        });
+        return;
+      }
+
       const updatedBranches = branches.map((b) =>
         b.id === nextBranchId
           ? {
               ...b,
+              adSoyad: nextName,
               kokHisseOrani: nextNet,
             }
           : b
@@ -453,7 +502,7 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
       h.id === editingHeir.id
         ? {
             ...h,
-            adSoyad: editFormData.adSoyad.trim(),
+            adSoyad: nextName,
             tcKimlik: editFormData.tcKimlik?.trim() || '',
             telefon: editFormData.telefon?.trim() || '',
             kusak: nextKusak,
@@ -468,32 +517,77 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
     setEditingHeir(null);
   };
 
-  // Delete Heir
+  // Delete Heir (rebalances remaining equal heirs or removes terminal 2. Kuşak branch)
   const handleDeleteHeir = (id: string) => {
-    onUpdateHeirs(heirs.filter((h) => h.id !== id));
+    const target = heirs.find((h) => h.id === id);
+    if (!target) {
+      setConfirmDeleteHeirId(null);
+      return;
+    }
+
+    if (target.kusak === 2) {
+      handleDeleteBranch(target.kokMurisKolId);
+      setConfirmDeleteHeirId(null);
+      return;
+    }
+
+    const subHeirsBefore = heirs.filter(
+      (h) => h.kokMurisKolId === target.kokMurisKolId && h.kusak >= 3
+    );
+    const wasSubEqual = areSubHeirsEquallySplit(subHeirsBefore);
+    let nextHeirs = heirs.filter((h) => h.id !== id);
+    const subHeirsAfter = nextHeirs.filter(
+      (h) => h.kokMurisKolId === target.kokMurisKolId && h.kusak >= 3
+    );
+
+    if (subHeirsAfter.length > 0 && wasSubEqual) {
+      const branchRoot = getBranchRootFraction(target.kokMurisKolId);
+      const equalRel = new Fraction(1, subHeirsAfter.length).toFraction(true);
+      const equalNet = calculateNetShareFromRelative(branchRoot, equalRel);
+      nextHeirs = nextHeirs.map((h) =>
+        h.kokMurisKolId === target.kokMurisKolId && h.kusak >= 3
+          ? { ...h, kolIciPayOrani: equalRel, hisseOrani: equalNet }
+          : h
+      );
+    }
+
+    onUpdateHeirs(nextHeirs);
     setConfirmDeleteHeirId(null);
   };
 
-  // Add a new branch (Veraset Kolu)
+  // Add a new branch (Veraset Kolu) - auto-redistributes equal 1/N shares when balanced
   const handleAddBranch = () => {
     const bNum = branches.length + 1;
+    const wasEqual = areBranchesEquallySplit(branches);
+
     const usedFraction = branches.reduce(
       (sum, b) => sum.add(parseFraction(b.kokHisseOrani)),
       new Fraction(0)
     );
     const remaining = new Fraction(1).sub(usedFraction);
-    const defaultRoot =
+    const fallbackRoot =
       remaining.valueOf() > 0 && remaining.valueOf() <= 1
         ? remaining.toFraction(true)
-        : '1/3';
+        : new Fraction(1, bNum).toFraction(true);
 
     const newBranch: HeirBranch = {
       id: `Kol-${bNum}-${Date.now().toString(36).slice(-3)}`,
       adSoyad: `${bNum}. Veraset Kolu`,
-      kokHisseOrani: defaultRoot,
+      kokHisseOrani: fallbackRoot,
     };
-    onUpdateBranches([...branches, newBranch]);
+
+    const nextBranches = wasEqual
+      ? redistributeBranchesEqually([...branches, newBranch])
+      : [...branches, newBranch];
+
+    onUpdateBranches(nextBranches);
     setConfirmDeleteBranchId(null);
+    if (wasEqual) {
+      setFeedbackBanner({
+        type: 'success',
+        message: `${bNum}. veraset kolu eklendi ve kök hisseler tüm kollar arasında otomatik olarak 1/${bNum} şeklinde yeniden hesaplandı.`,
+      });
+    }
   };
 
   // Save Branch Edit (both name and root fraction)
@@ -506,19 +600,44 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
     setEditingBranch(null);
   };
 
-  // Remove a branch if no heirs attached
+  // Remove a branch if no 3.+ Kuşak sub-heirs attached
   const handleDeleteBranch = (branchId: string) => {
-    const heirsInBranch = heirs.filter((h) => h.kokMurisKolId === branchId);
-    if (heirsInBranch.length > 0) {
+    if (branches.length <= 1) {
       setFeedbackBanner({
         type: 'warning',
-        message: `Bu kolda ${heirsInBranch.length} kayıtlı mirasçı bulunmaktadır. Önce mirasçıları silmeli veya başka kola taşımalısınız.`,
+        message: 'Sistemde en az 1 veraset kolu / mirasçı bulunmalıdır.',
       });
       setConfirmDeleteBranchId(null);
       return;
     }
-    onUpdateBranches(branches.filter((b) => b.id !== branchId));
+
+    const subHeirsInBranch = heirs.filter(
+      (h) => h.kokMurisKolId === branchId && h.kusak >= 3
+    );
+    if (subHeirsInBranch.length > 0) {
+      setFeedbackBanner({
+        type: 'warning',
+        message: `Bu kolda ${subHeirsInBranch.length} adet alt kuşak mirasçı bulunmaktadır. Önce alt kuşak mirasçıları silmeli veya başka kola taşımalısınız.`,
+      });
+      setConfirmDeleteBranchId(null);
+      return;
+    }
+
+    const wasEqual = areBranchesEquallySplit(branches);
+    const remaining = branches.filter((b) => b.id !== branchId);
+    const nextBranches = wasEqual ? redistributeBranchesEqually(remaining) : remaining;
+    onUpdateBranches(nextBranches);
     setConfirmDeleteBranchId(null);
+  };
+
+  // Equalize all root branches to 1/N
+  const handleEqualizeBranches = () => {
+    if (branches.length === 0) return;
+    onUpdateBranches(redistributeBranchesEqually(branches));
+    setFeedbackBanner({
+      type: 'success',
+      message: `${branches.length} veraset kolunun kök hisseleri eşit olarak 1/${branches.length} şeklinde güncellendi.`,
+    });
   };
 
   // Save Root Owner Info
@@ -549,7 +668,7 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
             Mirasçı Soyağacı ve Kademeli Hisse Matrisi
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            1. Kuşaktan doğrudan 2. Kuşak mirasçılara veya daha alt kuşaklara (3., 4. kuşak...) intikal eden hisseleri yönetin. Her senaryo 3. Kuşağa devam etmek zorunda değildir.
+            1. Kuşaktan 2. Kuşak veraset kollarına veya alt kuşaklara (3., 4. kuşak...) intikal eden hisseleri yönetin. Her 2. Kuşak kolu alt kuşak eklenene kadar otomatik olarak aktif mirasçı sayılır; varis ve kol eklendikçe tüm paylar canlı güncellenir.
           </p>
         </div>
 
@@ -669,31 +788,8 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
         </div>
       </div>
 
-      {/* Direct 2. Kuşak Promotion Banner when empty branches exist */}
-      {branches.some((b) => !heirs.some((h) => h.kokMurisKolId === b.id)) && (
-        <div className="p-4 rounded-xl border border-blue-200 dark:border-blue-900 bg-blue-50/70 dark:bg-blue-950/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
-          <div className="space-y-0.5">
-            <div className="font-bold text-blue-950 dark:text-blue-200 flex items-center gap-1.5">
-              <UserCheck className="w-4 h-4 text-blue-600 shrink-0" />
-              Senaryo 2. Kuşakta Bitiyor mu? (Alt Kuşak Zorunlu Değil)
-            </div>
-            <p className="text-[11px] text-blue-800/90 dark:text-blue-300/90">
-              3. Kuşak alt mirasçı girmek zorunda değilsiniz. Henüz mirasçı atanmamış 2. Kuşak kollarını tek tıkla doğrudan mirasçı (malik) yaparak taksim ve noter aşamasına geçebilirsiniz.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={handlePromoteAllEmptyBranchesToDirectHeirs}
-            className="shrink-0 flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition shadow-sm"
-          >
-            <UserCheck className="w-3.5 h-3.5" />
-            2. Kuşak Kollarını Doğrudan Mirasçı Yap
-          </button>
-        </div>
-      )}
-
-      {/* Search Bar & Branch Action */}
-      <div className="flex items-center justify-between gap-4">
+      {/* Search Bar & Branch Actions */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="relative w-full max-w-sm">
           <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
           <input
@@ -705,13 +801,25 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
           />
         </div>
 
-        <button
-          onClick={handleAddBranch}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition whitespace-nowrap"
-        >
-          <GitBranch className="w-3.5 h-3.5 text-blue-600" />
-          + Yeni Veraset Kolu Ekle
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {branches.length > 0 && !areBranchesEquallySplit(branches) && (
+            <button
+              type="button"
+              onClick={handleEqualizeBranches}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition whitespace-nowrap"
+            >
+              <Calculator className="w-3.5 h-3.5" />
+              Kök Payları Eşit Böl (1/{branches.length})
+            </button>
+          )}
+          <button
+            onClick={handleAddBranch}
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition whitespace-nowrap"
+          >
+            <GitBranch className="w-3.5 h-3.5 text-blue-600" />
+            + Yeni Veraset Kolu Ekle
+          </button>
+        </div>
       </div>
 
       {/* VIEW 1: SOYAĞACI (FAMILY TREE) VIEW */}
@@ -786,6 +894,10 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
                   branch.kokHisseOrani
                 );
 
+                const subHeirsInBranch = heirs.filter(
+                  (h) => h.kokMurisKolId === branch.id && h.kusak >= 3
+                );
+
                 return (
                   <div
                     key={branch.id}
@@ -805,7 +917,7 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                           </button>
-                          {branchHeirs.length === 0 && (
+                          {subHeirsInBranch.length === 0 && branches.length > 1 && (
                             confirmDeleteBranchId === branch.id ? (
                               <div className="flex items-center gap-1">
                                 <button
@@ -827,7 +939,7 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
                               <button
                                 onClick={() => setConfirmDeleteBranchId(branch.id)}
                                 className="text-slate-400 hover:text-red-500 p-1 transition"
-                                title="Bu boş veraset kolunu sil"
+                                title="Bu veraset kolunu kaldır"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -868,8 +980,8 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
                           {branchStats.isComplete ? (
                             <span className="text-emerald-600 dark:text-emerald-400 flex items-center justify-end gap-1">
                               <CheckCircle2 className="w-3 h-3" />
-                              {branchHeirs.length === 1 && branchHeirs[0].kusak === 2
-                                ? 'Doğrudan 2. Kuşak malik olarak atandı'
+                              {subHeirsInBranch.length === 0
+                                ? '2. Kuşak aktif malik'
                                 : 'Kol hissesi eksiksiz paylaştırıldı'}
                             </span>
                           ) : (
@@ -888,38 +1000,17 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
                         </span>
                       </div>
 
-                      {/* Branch Action Buttons */}
-                      {branchHeirs.length === 0 ? (
-                        <div className="mt-3 space-y-2">
-                          <button
-                            type="button"
-                            onClick={() => handlePromoteBranchAsDirectHeir(branch)}
-                            className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition"
-                          >
-                            <UserCheck className="w-3.5 h-3.5" />
-                            2. Kuşağı Doğrudan Mirasçı Yap
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleOpenAddForBranch(branch.id, 3)}
-                            className="w-full flex items-center justify-center gap-1.5 py-1.5 rounded-lg border border-dashed border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40 text-xs font-semibold transition"
-                          >
-                            <Plus className="w-3.5 h-3.5" />
-                            Alt Kuşak Ekle (3. Kuşak+)
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => handleOpenAddForBranch(branch.id, 3)}
-                          className="mt-3 w-full flex items-center justify-center gap-1.5 py-1.5 rounded-lg border border-dashed border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40 text-xs font-semibold transition"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                          {branchHeirs.length === 1 && branchHeirs[0].kusak === 2
-                            ? 'İsteğe Bağlı: Alt Kuşak (3.+) Ekle'
-                            : 'Bu Kola Mirasçı Ekle'}
-                        </button>
-                      )}
+                      {/* Branch Action Button */}
+                      <button
+                        type="button"
+                        onClick={() => handleOpenAddForBranch(branch.id, 3)}
+                        className="mt-3 w-full flex items-center justify-center gap-1.5 py-1.5 rounded-lg border border-dashed border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40 text-xs font-semibold transition"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        {subHeirsInBranch.length === 0
+                          ? 'Alt Kuşak Ekle (3. Kuşak+)'
+                          : 'Bu Kola Mirasçı Ekle'}
+                      </button>
                     </div>
 
                     {/* Connector line down to heirs */}
@@ -929,7 +1020,7 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
                     <div className="w-full space-y-3">
                       {branchHeirs.length === 0 ? (
                         <div className="p-4 bg-white/60 dark:bg-slate-900/60 rounded-xl border border-dashed border-slate-200 dark:border-slate-800 text-center text-[11px] text-slate-500 dark:text-slate-400">
-                          Alt kuşak girilmedi. Senaryo 2. kuşakta bitiyorsa yukarıdan bu kolu doğrudan mirasçı yapabilirsiniz.
+                          Arama kriterine uyan mirasçı yok.
                         </div>
                       ) : (
                         branchHeirs.map((heir) => {
@@ -1455,12 +1546,16 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
                     const nextK = Number(e.target.value);
                     const branchRoot = getBranchRootFraction(formData.kokMurisKolId);
                     if (nextK === 2) {
+                      const nextEqual = areBranchesEquallySplit(branches)
+                        ? new Fraction(1, branches.length + 1).toFraction(true)
+                        : branchRoot;
                       setFormData({
                         ...formData,
                         kusak: 2,
+                        createNewBranch: true,
                         calcMode: 'direct',
                         kolIciPayOrani: '1/1',
-                        hisseOrani: branchRoot,
+                        hisseOrani: nextEqual,
                       });
                     } else {
                       const rel = formData.kolIciPayOrani === '1/1' ? '1/2' : formData.kolIciPayOrani;
@@ -1476,7 +1571,7 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
                   }}
                   className="w-full mt-1 p-2 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800"
                 >
-                  <option value={2}>{getGenerationLabel(2)} (Doğrudan Malik)</option>
+                  <option value={2}>{getGenerationLabel(2)}</option>
                   <option value={3}>{getGenerationLabel(3)}</option>
                   <option value={4}>{getGenerationLabel(4)}</option>
                   <option value={5}>{getGenerationLabel(5)}</option>
@@ -1489,7 +1584,7 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <span className="text-[11px] font-bold text-blue-900 dark:text-blue-200 flex items-center gap-1.5">
                     <UserCheck className="w-3.5 h-3.5 text-blue-600" />
-                    2. Kuşak Doğrudan Mirasçı Ayarı
+                    2. Kuşak Mirasçı & Veraset Kolu Ayarı
                   </span>
                   <div className="flex items-center gap-1.5 text-[10px]">
                     <button
@@ -1612,113 +1707,157 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
                 </div>
 
                 {/* Kademeli Hisse Giriş ve Canlı Hesaplama Kartı */}
-                <div className="p-3.5 rounded-xl bg-blue-50/60 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-blue-900 dark:text-blue-200 flex items-center gap-1.5">
-                      <Calculator className="w-3.5 h-3.5 text-blue-600" />
-                      Kademeli Hisse Çarpımı
-                    </span>
-                    <div className="flex items-center gap-1.5 text-[10px]">
-                      <button
-                        type="button"
-                        onClick={() => setFormData({ ...formData, calcMode: 'relative' })}
-                        className={`px-2 py-0.5 rounded font-medium transition ${
-                          formData.calcMode === 'relative'
-                            ? 'bg-blue-600 text-white'
-                            : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                        }`}
-                      >
-                        Koldaki Payı Gir
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setFormData({ ...formData, calcMode: 'direct' })}
-                        className={`px-2 py-0.5 rounded font-medium transition ${
-                          formData.calcMode === 'direct'
-                            ? 'bg-blue-600 text-white'
-                            : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                        }`}
-                      >
-                        Doğrudan Net Hisse Gir
-                      </button>
-                    </div>
-                  </div>
+                {(() => {
+                  const existingSubCount = heirs.filter(
+                    (h) => h.kokMurisKolId === formData.kokMurisKolId && h.kusak >= 3
+                  ).length;
+                  const targetCount = existingSubCount + 1;
+                  const equalRel = new Fraction(1, targetCount).toFraction(true);
+                  const branchRoot = getBranchRootFraction(formData.kokMurisKolId);
+                  const equalNet = calculateNetShareFromRelative(branchRoot, equalRel);
 
-                  <div className="grid grid-cols-2 gap-3">
-                    {formData.calcMode === 'relative' ? (
-                      <>
+                  return (
+                    <div className="p-3.5 rounded-xl bg-blue-50/60 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 space-y-3">
+                      <label className="flex items-start gap-2.5 text-xs cursor-pointer p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-800">
+                        <input
+                          type="checkbox"
+                          checked={!!formData.autoEqualSplitInBranch}
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            setFormData({
+                              ...formData,
+                              autoEqualSplitInBranch: checked,
+                              calcMode: 'relative',
+                              kolIciPayOrani: checked ? equalRel : formData.kolIciPayOrani,
+                              hisseOrani: checked ? equalNet : formData.hisseOrani,
+                            });
+                          }}
+                          className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                        />
                         <div>
-                          <label className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 block">
-                            Koldaki Miras Payı (Kesir)
-                          </label>
-                          <input
-                            type="text"
-                            placeholder="Örn: 1/2, 1/3, 2/5"
-                            value={formData.kolIciPayOrani}
-                            onChange={(e) => handleFormDataRelativeShareChange(e.target.value)}
-                            className="w-full mt-1 p-2 text-xs rounded border border-blue-300 dark:border-blue-700 bg-white dark:bg-slate-900 font-mono font-bold text-blue-800 dark:text-blue-200"
-                            required
-                          />
+                          <span className="font-bold text-slate-900 dark:text-slate-100 block">
+                            Koldaki {targetCount} varise otomatik eşit böl (her biri {equalRel})
+                          </span>
+                          <span className="text-[10.5px] text-slate-500 dark:text-slate-400">
+                            {existingSubCount === 0
+                              ? `Bu kol alt kuşağa geçer ve kol hissesinin tamamı (${branchRoot}) bu mirasçıya atanır.`
+                              : `Koldaki mevcut ${existingSubCount} mirasçının payı da otomatik ${equalRel} (${equalNet}) olarak güncellenir.`}
+                          </span>
                         </div>
-                        <div>
-                          <label className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 block">
-                            Otomatik Net Tapu Hissesi
-                          </label>
-                          <div className="w-full mt-1 p-2 text-xs rounded border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 font-mono font-extrabold text-emerald-800 dark:text-emerald-200 flex items-center justify-between">
-                            <span>{formData.hisseOrani || '-'}</span>
-                            <span className="text-[10px] opacity-75">
-                              (%{Math.round(parseFraction(formData.hisseOrani).valueOf() * 10000) / 100})
+                      </label>
+
+                      {!formData.autoEqualSplitInBranch && (
+                        <>
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-bold text-blue-900 dark:text-blue-200 flex items-center gap-1.5">
+                              <Calculator className="w-3.5 h-3.5 text-blue-600" />
+                              Özel Kesir Girişi
                             </span>
+                            <div className="flex items-center gap-1.5 text-[10px]">
+                              <button
+                                type="button"
+                                onClick={() => setFormData({ ...formData, calcMode: 'relative' })}
+                                className={`px-2 py-0.5 rounded font-medium transition ${
+                                  formData.calcMode === 'relative'
+                                    ? 'bg-blue-600 text-white'
+                                    : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                                }`}
+                              >
+                                Koldaki Payı Gir
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setFormData({ ...formData, calcMode: 'direct' })}
+                                className={`px-2 py-0.5 rounded font-medium transition ${
+                                  formData.calcMode === 'direct'
+                                    ? 'bg-blue-600 text-white'
+                                    : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                                }`}
+                              >
+                                Doğrudan Net Hisse Gir
+                              </button>
+                            </div>
                           </div>
-                        </div>
-                      </>
-                    ) : (
-                      <>
-                        <div>
-                          <label className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 block">
-                            Doğrudan Net Tapu Hissesi
-                          </label>
-                          <input
-                            type="text"
-                            placeholder="Örn: 1/6, 1/9, 3/72"
-                            value={formData.hisseOrani}
-                            onChange={(e) => handleFormDataDirectNetShareChange(e.target.value)}
-                            className="w-full mt-1 p-2 text-xs rounded border border-blue-300 dark:border-blue-700 bg-white dark:bg-slate-900 font-mono font-bold text-blue-800 dark:text-blue-200"
-                            required
-                          />
-                        </div>
-                        <div>
-                          <label className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 block">
-                            Türetilen Koldaki Payı
-                          </label>
-                          <div className="w-full mt-1 p-2 text-xs rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono font-bold text-slate-800 dark:text-slate-200">
-                            {formData.kolIciPayOrani || '-'}
-                          </div>
-                        </div>
-                      </>
-                    )}
-                  </div>
 
-                  {/* Real-time Math Multiplication Box */}
-                  <div className="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-blue-100 dark:border-blue-950 flex items-center justify-between text-xs font-mono">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-slate-500 font-sans text-[11px]">Koldan Gelen:</span>
-                      <span className="font-bold text-slate-800 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded">
-                        {getBranchRootFraction(formData.kokMurisKolId)}
-                      </span>
-                      <span className="text-slate-400 font-bold">×</span>
-                      <span className="text-slate-500 font-sans text-[11px]">Koldaki Pay:</span>
-                      <span className="font-bold text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950 px-2 py-0.5 rounded">
-                        {formData.kolIciPayOrani || '1/1'}
-                      </span>
-                      <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
-                      <span className="text-slate-500 font-sans text-[11px]">Net Tapu Payı:</span>
-                      <span className="font-extrabold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950 px-2.5 py-0.5 rounded">
-                        {formData.hisseOrani}
-                      </span>
+                          <div className="grid grid-cols-2 gap-3">
+                            {formData.calcMode === 'relative' ? (
+                              <>
+                                <div>
+                                  <label className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 block">
+                                    Koldaki Miras Payı (Kesir)
+                                  </label>
+                                  <input
+                                    type="text"
+                                    placeholder="Örn: 1/2, 1/3, 2/5"
+                                    value={formData.kolIciPayOrani}
+                                    onChange={(e) => handleFormDataRelativeShareChange(e.target.value)}
+                                    className="w-full mt-1 p-2 text-xs rounded border border-blue-300 dark:border-blue-700 bg-white dark:bg-slate-900 font-mono font-bold text-blue-800 dark:text-blue-200"
+                                    required
+                                  />
+                                </div>
+                                <div>
+                                  <label className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 block">
+                                    Otomatik Net Tapu Hissesi
+                                  </label>
+                                  <div className="w-full mt-1 p-2 text-xs rounded border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 font-mono font-extrabold text-emerald-800 dark:text-emerald-200 flex items-center justify-between">
+                                    <span>{formData.hisseOrani || '-'}</span>
+                                    <span className="text-[10px] opacity-75">
+                                      (%{Math.round(parseFraction(formData.hisseOrani).valueOf() * 10000) / 100})
+                                    </span>
+                                  </div>
+                                </div>
+                              </>
+                            ) : (
+                              <>
+                                <div>
+                                  <label className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 block">
+                                    Doğrudan Net Tapu Hissesi
+                                  </label>
+                                  <input
+                                    type="text"
+                                    placeholder="Örn: 1/6, 1/9, 3/72"
+                                    value={formData.hisseOrani}
+                                    onChange={(e) => handleFormDataDirectNetShareChange(e.target.value)}
+                                    className="w-full mt-1 p-2 text-xs rounded border border-blue-300 dark:border-blue-700 bg-white dark:bg-slate-900 font-mono font-bold text-blue-800 dark:text-blue-200"
+                                    required
+                                  />
+                                </div>
+                                <div>
+                                  <label className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 block">
+                                    Türetilen Koldaki Payı
+                                  </label>
+                                  <div className="w-full mt-1 p-2 text-xs rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono font-bold text-slate-800 dark:text-slate-200">
+                                    {formData.kolIciPayOrani || '-'}
+                                  </div>
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        </>
+                      )}
+
+                      {/* Real-time Math Multiplication Box */}
+                      <div className="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-blue-100 dark:border-blue-950 flex items-center justify-between text-xs font-mono">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="text-slate-500 font-sans text-[11px]">Koldan Gelen:</span>
+                          <span className="font-bold text-slate-800 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded">
+                            {branchRoot}
+                          </span>
+                          <span className="text-slate-400 font-bold">×</span>
+                          <span className="text-slate-500 font-sans text-[11px]">Koldaki Pay:</span>
+                          <span className="font-bold text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950 px-2 py-0.5 rounded">
+                            {formData.autoEqualSplitInBranch ? equalRel : formData.kolIciPayOrani || '1/1'}
+                          </span>
+                          <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
+                          <span className="text-slate-500 font-sans text-[11px]">Net Tapu Payı:</span>
+                          <span className="font-extrabold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950 px-2.5 py-0.5 rounded">
+                            {formData.autoEqualSplitInBranch ? equalNet : formData.hisseOrani}
+                          </span>
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                </div>
+                  );
+                })()}
               </>
             )}
 
@@ -1832,7 +1971,7 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
                   }}
                   className="w-full mt-1 p-2 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800"
                 >
-                  <option value={2}>{getGenerationLabel(2)} (Doğrudan Malik)</option>
+                  <option value={2}>{getGenerationLabel(2)}</option>
                   <option value={3}>{getGenerationLabel(3)}</option>
                   <option value={4}>{getGenerationLabel(4)}</option>
                   <option value={5}>{getGenerationLabel(5)}</option>
@@ -1863,7 +2002,7 @@ export const HeirManagement: React.FC<HeirManagementProps> = ({
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-bold text-blue-900 dark:text-blue-200 flex items-center gap-1.5">
                     <UserCheck className="w-3.5 h-3.5 text-blue-600" />
-                    2. Kuşak Doğrudan Malik Hisse Payı
+                    2. Kuşak Malik Hisse Payı
                   </span>
                 </div>
                 <div className="grid grid-cols-2 gap-3">

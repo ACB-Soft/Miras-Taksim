@@ -242,6 +242,72 @@ export function assignParcelToBranch(
 }
 
 /**
+ * Re-calculates an existing TaksimScenario when heirs, branch shares, or parcels change
+ */
+export function resyncScenarioWithUpdatedHeirs(
+  scenario: TaksimScenario,
+  parcels: Parcel[],
+  heirs: Heir[]
+): TaksimScenario {
+  if (scenario.mode === 'sibling_consolidation' && scenario.branchAssignments) {
+    const newAssignments: Record<string, string[]> = {};
+    const newJointParcels: Record<string, string[]> = {};
+    const newBranchAssignments: Record<string, string> = {};
+
+    heirs.forEach((h) => {
+      newAssignments[h.id] = [];
+    });
+
+    const parcelIds = new Set(parcels.map((p) => p.id));
+    Object.entries(scenario.branchAssignments).forEach(([pId, bId]) => {
+      if (!parcelIds.has(pId)) return;
+      const branchHeirs = heirs.filter((h) => h.kokMurisKolId === bId && !h.sadeceNakitIstiyor);
+      const fallbackHeirs =
+        branchHeirs.length > 0 ? branchHeirs : heirs.filter((h) => h.kokMurisKolId === bId);
+      if (fallbackHeirs.length === 0) return;
+
+      newBranchAssignments[pId] = bId;
+      if (fallbackHeirs.length === 1) {
+        newAssignments[fallbackHeirs[0].id].push(pId);
+      } else {
+        newJointParcels[pId] = fallbackHeirs.map((h) => h.id);
+        fallbackHeirs.forEach((h) => {
+          newAssignments[h.id].push(pId);
+        });
+      }
+    });
+
+    return calculateScenarioBalancesAndIvaz(
+      parcels,
+      heirs,
+      'sibling_consolidation',
+      newAssignments,
+      newJointParcels,
+      newBranchAssignments,
+      scenario
+    );
+  }
+
+  const parcelIds = new Set(parcels.map((p) => p.id));
+  const cleanAssignments: Record<string, string[]> = {};
+  heirs.forEach((h) => {
+    cleanAssignments[h.id] = (scenario.assignments[h.id] || []).filter((pId) =>
+      parcelIds.has(pId)
+    );
+  });
+
+  return calculateScenarioBalancesAndIvaz(
+    parcels,
+    heirs,
+    scenario.mode,
+    cleanAssignments,
+    {},
+    {},
+    scenario
+  );
+}
+
+/**
  * Solves the Taksim Partition problem using Bin-Packing & Local Search
  * Mathematically guarantees exact fractional entitlements based on current portfolio value.
  */

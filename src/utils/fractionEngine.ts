@@ -1,5 +1,5 @@
 import Fraction from 'fraction.js';
-import { Heir, Parcel } from '../types';
+import { Heir, HeirBranch, Parcel } from '../types';
 
 /**
  * Safely parse fraction string or number to Fraction object
@@ -169,4 +169,104 @@ export function calculateBranchInternalShares(
     isComplete: sum.equals(one),
     percentage: Math.round(sum.valueOf() * 10000) / 100,
   };
+}
+
+/**
+ * Checks whether all branches currently hold equal 1/N shares summing to 1.
+ */
+export function areBranchesEquallySplit(branches: HeirBranch[]): boolean {
+  if (branches.length === 0) return false;
+  const expected = new Fraction(1, branches.length);
+  return branches.every((b) => parseFraction(b.kokHisseOrani).equals(expected));
+}
+
+/**
+ * Redistributes all branches equally (1/N each).
+ */
+export function redistributeBranchesEqually(branches: HeirBranch[]): HeirBranch[] {
+  if (branches.length === 0) return [];
+  const equalShare = new Fraction(1, branches.length).toFraction(true);
+  return branches.map((b) => ({
+    ...b,
+    kokHisseOrani: equalShare,
+  }));
+}
+
+/**
+ * Checks whether all sub-heirs (3.+ Kuşak) in a branch currently hold equal 1/K internal shares summing to 1.
+ */
+export function areSubHeirsEquallySplit(subHeirs: Heir[]): boolean {
+  if (subHeirs.length === 0) return true;
+  const expected = new Fraction(1, subHeirs.length);
+  return subHeirs.every((h) => parseFraction(h.kolIciPayOrani || '0').equals(expected));
+}
+
+/**
+ * Automatically synchronizes 2. Kuşak branches with terminal heirs:
+ * - Any branch WITHOUT 3.+ Kuşak sub-heirs automatically produces a live 2. Kuşak heir (1/1 of branch share).
+ * - Any branch WITH 3.+ Kuşak sub-heirs replaces any placeholder 2. Kuşak heir with those sub-heirs and cascades root shares.
+ * - Recomputes hakEdilenTL and hakEdilenM2 for all heirs.
+ */
+export function syncBranchesAndHeirs(
+  branches: HeirBranch[],
+  currentHeirs: Heir[],
+  parcels: Parcel[],
+  previousBranches?: HeirBranch[]
+): Heir[] {
+  if (!branches || branches.length === 0) {
+    return computeHeirEntitlements(currentHeirs, parcels).updatedHeirs;
+  }
+
+  const synced: Heir[] = [];
+
+  for (const branch of branches) {
+    const branchHeirs = currentHeirs.filter((h) => h.kokMurisKolId === branch.id);
+    const subHeirs = branchHeirs.filter((h) => h.kusak >= 3);
+
+    if (subHeirs.length > 0) {
+      // Branch has 3.+ Kuşak heirs -> cascade branch root share into each sub-heir
+      for (const h of subHeirs) {
+        const netShare = h.kolIciPayOrani
+          ? calculateNetShareFromRelative(branch.kokHisseOrani, h.kolIciPayOrani)
+          : h.hisseOrani;
+        const relShare =
+          h.kolIciPayOrani || calculateRelativeShareFromNet(netShare, branch.kokHisseOrani);
+        synced.push({
+          ...h,
+          kolIciPayOrani: relShare,
+          hisseOrani: netShare,
+        });
+      }
+    } else {
+      // Branch stops at 2. Kuşak -> branch itself is automatically an active 2. Kuşak heir
+      const existingDirect = branchHeirs.find((h) => h.kusak === 2);
+      const prevBr = previousBranches?.find((pb) => pb.id === branch.id);
+
+      let syncedName = branch.adSoyad;
+      if (existingDirect) {
+        if (prevBr) {
+          // If branch name was changed in branch modal, reflect it; if heir name was edited independently, preserve unless branch changed
+          const branchRenamed = prevBr.adSoyad.trim() !== branch.adSoyad.trim();
+          syncedName = branchRenamed ? branch.adSoyad : existingDirect.adSoyad || branch.adSoyad;
+        } else {
+          syncedName = existingDirect.adSoyad || branch.adSoyad;
+        }
+      }
+
+      synced.push({
+        id: existingDirect?.id || `h_${branch.id}`,
+        adSoyad: syncedName,
+        tcKimlik: existingDirect?.tcKimlik || '',
+        telefon: existingDirect?.telefon || '',
+        adres: existingDirect?.adres || '',
+        kusak: 2,
+        kokMurisKolId: branch.id,
+        kolIciPayOrani: '1/1',
+        hisseOrani: branch.kokHisseOrani,
+        sadeceNakitIstiyor: existingDirect?.sadeceNakitIstiyor ?? false,
+      });
+    }
+  }
+
+  return computeHeirEntitlements(synced, parcels).updatedHeirs;
 }
