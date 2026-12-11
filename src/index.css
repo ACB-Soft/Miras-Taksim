@@ -71,6 +71,26 @@ body {
     color: black !important;
     max-width: 100% !important;
   }
+  .a4-contract-page {
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: white !important;
+    color: black !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-height: 260mm !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+    page-break-after: always;
+    break-after: page;
+  }
+  .a4-contract-page:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
   .page-break {
     page-break-after: always;
     break-after: page;
