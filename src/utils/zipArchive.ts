@@ -61,7 +61,8 @@ tüm parsel, hisse, optimizasyon ve noter taslaklarıyla kaldığınız yerden d
         const fiiliText = generateFiiliTaksimSozlesmesi(
           parcel,
           parcel.subUsageAreas,
-          project.heirs
+          project.heirs,
+          contractConfig.fiiliTaksimTarihi
         );
         docsFolder.file(
           `Fiili_Taksim_Sozlesmesi_Ada_${parcel.ada}_Parsel_${parcel.parselNo}.txt`,
@@ -73,10 +74,21 @@ tüm parsel, hisse, optimizasyon ve noter taslaklarıyla kaldığınız yerden d
     // Individual POAs
     const poaFolder = docsFolder.folder('vekaletnameler');
     if (poaFolder) {
+      const vekilName = contractConfig.vekilAdSoyad?.trim() || undefined;
+      const poaOpts = {
+        vekilTc: contractConfig.vekilTcKimlik,
+        vekaletTarihi: contractConfig.vekaletTarihi,
+        vekaletNoterlik: contractConfig.vekaletNoterlik,
+      };
       project.heirs.forEach((heir) => {
         const pIds = activeScenario.assignments[heir.id] || [];
         const heirParcels = project.parcels.filter((p) => pIds.includes(p.id));
-        const poaText = generateConditionalNotaryPowerOfAttorney(heir, heirParcels);
+        const poaText = generateConditionalNotaryPowerOfAttorney(
+          heir,
+          heirParcels,
+          vekilName,
+          poaOpts
+        );
         const safeName = heir.adSoyad.replace(/[^a-zA-Z0-9ığüşöçİĞÜŞÖÇ_ -]/g, '_');
         poaFolder.file(`Vekaletname_${safeName}.txt`, poaText);
       });

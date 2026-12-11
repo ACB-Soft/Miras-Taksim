@@ -80,6 +80,7 @@ export interface Heir {
 
 export interface PartitionContractConfig {
   murisAdSoyad: string;
+  murisTcKimlik?: string;
   murisAnneBabaAdi?: string;
   murisDogumTarihi?: string;
   vefatTarihi?: string;
@@ -93,6 +94,11 @@ export interface PartitionContractConfig {
   sozlesmeSekli: 'adi_yazili' | 'noter_onayli';
   tumMirascilarOnayi: boolean;
   ozelNot?: string;
+  vekilAdSoyad?: string;
+  vekilTcKimlik?: string;
+  vekaletTarihi?: string;
+  vekaletNoterlik?: string;
+  fiiliTaksimTarihi?: string;
 }
 
 export interface EqualizationItem {

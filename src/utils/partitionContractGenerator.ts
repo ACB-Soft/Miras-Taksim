@@ -18,6 +18,13 @@ export interface ParcelAllocationDetail {
   aliciOzet: string;
 }
 
+export interface ContractMissingItem {
+  id: string;
+  label: string;
+  section: 'muris' | 'parties' | 'terms';
+  inputId?: string;
+}
+
 export interface ContractViewModel {
   title: string;
   subtitle: string;
@@ -60,14 +67,42 @@ export interface ContractViewModel {
   hasActiveScenario: boolean;
 }
 
+export function toDateInputValue(val?: string): string {
+  const trimmed = (val || '').trim();
+  if (!trimmed) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  const trMatch = trimmed.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+  if (trMatch) {
+    const [, d, m, y] = trMatch;
+    return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+  }
+  return '';
+}
+
+export function formatDateFromInput(val: string): string {
+  const trimmed = (val || '').trim();
+  if (!trimmed) return '';
+  const isoMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (isoMatch) {
+    const [, y, m, d] = isoMatch;
+    return `${d}.${m}.${y}`;
+  }
+  return trimmed;
+}
+
+export function formatContractDateDisplay(
+  val: string | undefined,
+  fallback: string = '.... / .... / 20....'
+): string {
+  const trimmed = (val || '').trim();
+  if (!trimmed) return fallback;
+  return formatDateFromInput(trimmed);
+}
+
 export function createDefaultContractConfig(
   project: ProjectState
 ): PartitionContractConfig {
   const existing = project.contractConfig;
-  const firstParcelLoc = project.parcels.find((p) => p.il || p.ilce);
-  const defaultPlace = firstParcelLoc
-    ? [firstParcelLoc.ilce, firstParcelLoc.il].filter(Boolean).join(' / ')
-    : '';
 
   return {
     murisAdSoyad:
@@ -75,21 +110,83 @@ export function createDefaultContractConfig(
       (project.rootOwnerName && project.rootOwnerName !== '1. Kuşak Mülk Sahibi'
         ? project.rootOwnerName
         : ''),
+    murisTcKimlik: existing?.murisTcKimlik ?? '',
     murisAnneBabaAdi: existing?.murisAnneBabaAdi ?? '',
     murisDogumTarihi: existing?.murisDogumTarihi ?? '',
     vefatTarihi: existing?.vefatTarihi ?? '',
-    sonYerlesimYeri: existing?.sonYerlesimYeri ?? defaultPlace,
+    sonYerlesimYeri: existing?.sonYerlesimYeri ?? '',
     verasetMakami: existing?.verasetMakami ?? '',
     verasetBelgeNo: existing?.verasetBelgeNo ?? '',
     verasetTarihi: existing?.verasetTarihi ?? '',
-    duzenlemeTarihi:
-      existing?.duzenlemeTarihi ?? new Date().toLocaleDateString('tr-TR'),
-    duzenlemeYeri: existing?.duzenlemeYeri ?? defaultPlace,
+    duzenlemeTarihi: existing?.duzenlemeTarihi ?? '',
+    duzenlemeYeri: existing?.duzenlemeYeri ?? '',
     masrafPaylasimSekli: existing?.masrafPaylasimSekli ?? 'hisse_orani',
     sozlesmeSekli: existing?.sozlesmeSekli ?? 'adi_yazili',
     tumMirascilarOnayi: existing?.tumMirascilarOnayi ?? false,
     ozelNot: existing?.ozelNot ?? '',
+    vekilAdSoyad: existing?.vekilAdSoyad ?? '',
+    vekilTcKimlik: existing?.vekilTcKimlik ?? '',
+    vekaletTarihi: existing?.vekaletTarihi ?? '',
+    vekaletNoterlik: existing?.vekaletNoterlik ?? '',
+    fiiliTaksimTarihi: existing?.fiiliTaksimTarihi ?? '',
   };
+}
+
+export function getContractMissingItems(
+  project: ProjectState,
+  config: PartitionContractConfig
+): {
+  items: ContractMissingItem[];
+  completedCount: number;
+  totalChecks: number;
+} {
+  const items: ContractMissingItem[] = [];
+  const rootName =
+    project.rootOwnerName && project.rootOwnerName !== '1. Kuşak Mülk Sahibi'
+      ? project.rootOwnerName
+      : '';
+  const hasMurisName = Boolean(config.murisAdSoyad?.trim() || rootName.trim());
+
+  let totalChecks = 8;
+  let completedCount = 0;
+
+  if (hasMurisName) completedCount++;
+  else items.push({ id: 'murisAdSoyad', label: 'Muris Adı Soyadı', section: 'muris', inputId: 'contract-muris-name' });
+
+  if (config.vefatTarihi?.trim()) completedCount++;
+  else items.push({ id: 'vefatTarihi', label: 'Muris Vefat Tarihi', section: 'muris', inputId: 'contract-vefat-date' });
+
+  if (config.sonYerlesimYeri?.trim()) completedCount++;
+  else items.push({ id: 'sonYerlesimYeri', label: 'Muris Son Yerleşim Yeri', section: 'muris', inputId: 'contract-son-yerlesim' });
+
+  if (config.verasetMakami?.trim()) completedCount++;
+  else items.push({ id: 'verasetMakami', label: 'Veraset Makamı', section: 'muris', inputId: 'contract-veraset-makam' });
+
+  if (config.verasetBelgeNo?.trim() && config.verasetTarihi?.trim()) completedCount++;
+  else items.push({ id: 'verasetBelge', label: 'Veraset Belge No & Tarihi', section: 'muris', inputId: 'contract-veraset-no' });
+
+  if (config.duzenlemeYeri?.trim()) completedCount++;
+  else items.push({ id: 'duzenlemeYeri', label: 'Sözleşme Düzenleme Yeri', section: 'terms', inputId: 'contract-duzenleme-yeri' });
+
+  if (config.duzenlemeTarihi?.trim()) completedCount++;
+  else items.push({ id: 'duzenlemeTarihi', label: 'Sözleşme Düzenleme Tarihi', section: 'terms', inputId: 'contract-duzenleme-tarihi' });
+
+  if (config.tumMirascilarOnayi) completedCount++;
+  else items.push({ id: 'tumMirascilarOnayi', label: 'TMK md. 676 Mirasçı Teyidi', section: 'parties', inputId: 'contract-tmk-onay' });
+
+  if (project.heirs.length > 0) {
+    totalChecks += 2;
+    const missingTc = project.heirs.filter((h) => !h.tcKimlik?.trim()).length;
+    const missingAddr = project.heirs.filter((h) => !h.adres?.trim()).length;
+
+    if (missingTc === 0) completedCount++;
+    else items.push({ id: 'heirsTc', label: `${missingTc} Mirasçı T.C. Kimlik No`, section: 'parties' });
+
+    if (missingAddr === 0) completedCount++;
+    else items.push({ id: 'heirsAddr', label: `${missingAddr} Mirasçı Tebligat Adresi`, section: 'parties' });
+  }
+
+  return { items, completedCount, totalChecks };
 }
 
 function getActiveScenario(project: ProjectState): TaksimScenario | undefined {
@@ -114,24 +211,29 @@ export function buildContractData(
   const scenario = getActiveScenario(project);
   const { parcels, heirs, branches } = project;
 
-  const murisAdSoyad = config.murisAdSoyad.trim() || project.rootOwnerName || '...............................';
+  const usableRootOwner =
+    project.rootOwnerName && project.rootOwnerName !== '1. Kuşak Mülk Sahibi'
+      ? project.rootOwnerName
+      : '';
+  const murisAdSoyad = config.murisAdSoyad.trim() || usableRootOwner || '...............................';
+  const murisTc = config.murisTcKimlik?.trim();
   const anneBaba = config.murisAnneBabaAdi?.trim();
-  const dogum = config.murisDogumTarihi?.trim();
+  const dogum = formatContractDateDisplay(config.murisDogumTarihi, '');
   const kimlikParts = [
+    murisTc ? `T.C.: ${murisTc}` : '',
     anneBaba ? `Anne/Baba: ${anneBaba}` : '',
     dogum ? `Doğum: ${dogum}` : '',
   ].filter(Boolean);
 
-  const vefatTarihiStr = config.vefatTarihi?.trim() || '.... / .... / 20....';
+  const vefatTarihiStr = formatContractDateDisplay(config.vefatTarihi);
   const sonYerlesimStr = config.sonYerlesimYeri?.trim() || '...............................';
   const verasetMakami = config.verasetMakami?.trim() || '...............................';
   const verasetNo = config.verasetBelgeNo?.trim() || '...............';
-  const verasetTarih = config.verasetTarihi?.trim() || '.... / .... / 20....';
+  const verasetTarih = formatContractDateDisplay(config.verasetTarihi);
   const verasetBilgisiStr = `${verasetMakami} tarihli (${verasetTarih}) ve ${verasetNo} sayılı Mirasçılık Belgesi (Veraset İlamı)`;
 
-  const duzenlemeTarihiStr =
-    config.duzenlemeTarihi?.trim() || new Date().toLocaleDateString('tr-TR');
-  const duzenlemeYeriStr = config.duzenlemeYeri?.trim() || sonYerlesimStr;
+  const duzenlemeTarihiStr = formatContractDateDisplay(config.duzenlemeTarihi);
+  const duzenlemeYeriStr = config.duzenlemeYeri?.trim() || '...............................';
 
   const sozlesmeSekliLabel =
     config.sozlesmeSekli === 'noter_onayli'
@@ -359,7 +461,7 @@ Taraflar işbu sözleşmeden doğabilecek her türlü ihtilafı öncelikle iyi n
 MADDE 7: SÖZLEŞME ŞEKLİ, YÜRÜRLÜK VE İMZALAR
 ${vm.sozlesmeSekliClause}
 
-Toplam 7 (yedi) maddeden ibaret işbu Miras Taksim Sözleşmesi, tüm mirasçılar tarafından okunup anlaşıldıktan sonra ${vm.duzenlemeTarihiStr} tarihinde ${vm.duzenlemeYeriStr}’nde serbest iradeyle imza altına alınarak yürürlüğe girmiştir.
+Toplam 7 (yedi) maddeden ibaret işbu Miras Taksim Sözleşmesi, tüm mirasçılar tarafından okunup anlaşıldıktan sonra ${vm.duzenlemeTarihiStr} tarihinde ${vm.duzenlemeYeriStr} mahallinde serbest iradeyle imza altına alınarak yürürlüğe girmiştir.
 
 İMZA BLOĞU (TÜM MİRASÇILAR):
 ${signatureGrid}
@@ -559,7 +661,7 @@ export function generateTmk676ContractWordDoc(
 
   <h2>MADDE 7: SÖZLEŞME ŞEKLİ, YÜRÜRLÜK VE İMZALAR</h2>
   <p>${escapeHtml(vm.sozlesmeSekliClause)}</p>
-  <p>Toplam 7 (yedi) maddeden ibaret işbu Miras Taksim Sözleşmesi, tüm mirasçılar tarafından okunup anlaşıldıktan sonra ${escapeHtml(vm.duzenlemeTarihiStr)} tarihinde ${escapeHtml(vm.duzenlemeYeriStr)}’nde serbest iradeyle imza altına alınarak yürürlüğe girmiştir.</p>
+  <p>Toplam 7 (yedi) maddeden ibaret işbu Miras Taksim Sözleşmesi, tüm mirasçılar tarafından okunup anlaşıldıktan sonra ${escapeHtml(vm.duzenlemeTarihiStr)} tarihinde ${escapeHtml(vm.duzenlemeYeriStr)} mahallinde serbest iradeyle imza altına alınarak yürürlüğe girmiştir.</p>
 
   <table style="margin-top:16px;">
     <tbody>

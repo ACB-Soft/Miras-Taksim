@@ -5,11 +5,24 @@ import { formatCurrency, formatArea } from './fractionEngine';
  * Generates Conditional Limited Notary Power of Attorney Draft
  * STRICT RULE: No use of the word "resmi" anywhere!
  */
+export interface PoaExtraOptions {
+  vekilTc?: string;
+  vekaletTarihi?: string;
+  vekaletNoterlik?: string;
+}
+
 export function generateConditionalNotaryPowerOfAttorney(
   heir: Heir,
   assignedParcels: Parcel[],
-  vekilName: string = '[VEKİL TAYİN EDİLEN MİRASÇI ADI SOYADI / AVUKAT]'
+  vekilName: string = '[VEKİL TAYİN EDİLEN MİRASÇI ADI SOYADI / AVUKAT]',
+  options?: PoaExtraOptions
 ): string {
+  const vekilTcStr = options?.vekilTc?.trim() || '...........................';
+  const dateStr = options?.vekaletTarihi?.trim() || '...... / ...... / 202...';
+  const notaryHeader = options?.vekaletNoterlik?.trim()
+    ? `T.C. ${options.vekaletNoterlik.trim().toLocaleUpperCase('tr-TR')} NOTERLİĞİ'NE`
+    : "T.C. NOTERLİĞİ'NE";
+
   const parcelRows = assignedParcels.map(
     (p, idx) => {
       const loc = [p.il, p.ilce, p.mahalle].filter(Boolean).join('/');
@@ -20,7 +33,7 @@ export function generateConditionalNotaryPowerOfAttorney(
   ).join('\n');
 
   return `
-T.C. NOTERLİĞİ'NE
+${notaryHeader}
 (ŞARTA VE LİSTEYE BAĞLI ÖZEL YETKİLİ VEKÂLETNAME TASLAĞI)
 
 MÜVEKKİL (VEREN)     : ${heir.adSoyad}
@@ -29,7 +42,7 @@ ADRES                 : ${heir.adres || '.......................................
 VERASET HİSSE ORANI   : ${heir.hisseOrani}
 
 VEKİL (TAYİN EDİLEN)  : ${vekilName}
-T.C. KİMLİK NO        : ...........................
+T.C. KİMLİK NO        : ${vekilTcStr}
 
 VEKÂLETİN KONUSU VE ÖZEL SINIRLANDIRMA HÜKMÜ:
 Müvekkili olduğum muris terekesine dahil taşınmazların mirasçılar arasında rızai olarak taksimi, müstakil tapuya tescili ve ifraz işlemlerinde beni temsil etmek üzere;
@@ -49,7 +62,7 @@ ${
 
 Yukarıda kayıtlı şart ve sınırlamalar dairesinde, ilgili Tapu Müdürlükleri, Kadastro Müdürlükleri ve Noterlikler nezdinde taksim sözleşmelerini imzalamaya, hak ediş ve ivaz bedellerini tesellüme mezun ve yetkili kılınmıştır.
 
-TARİH : ...... / ...... / 202...
+TARİH : ${dateStr}
 
 MÜVEKKİL ADI SOYADI / İMZA:
 ${heir.adSoyad}
@@ -161,9 +174,10 @@ ${heirs.map((h) => `\n[ ......................................... ]\n${h.adSoyad
 export function generateFiiliTaksimSozlesmesi(
   parcel: Parcel,
   subUsageAreas: SubUsageArea[],
-  heirs: Heir[]
+  heirs: Heir[],
+  customDate?: string
 ): string {
-  const currentDate = new Date().toLocaleDateString('tr-TR');
+  const currentDate = customDate?.trim() || '...... / ...... / 20....';
 
   const subAreaRows = subUsageAreas.map((sub, idx) => {
     const heir = heirs.find((h) => h.id === sub.assignedHeirId);
@@ -230,8 +244,14 @@ function escapeHtml(str: string): string {
 export function generateConditionalPoaWordDoc(
   heir: Heir,
   assignedParcels: Parcel[],
-  vekilName: string = '[VEKİL TAYİN EDİLEN MİRASÇI ADI SOYADI / AVUKAT]'
+  vekilName: string = '[VEKİL TAYİN EDİLEN MİRASÇI ADI SOYADI / AVUKAT]',
+  options?: PoaExtraOptions
 ): string {
+  const vekilTcStr = options?.vekilTc?.trim() || '...........................';
+  const dateStr = options?.vekaletTarihi?.trim() || '...... / ...... / 202...';
+  const notaryHeader = options?.vekaletNoterlik?.trim()
+    ? `T.C. ${options.vekaletNoterlik.trim().toLocaleUpperCase('tr-TR')} NOTERLİĞİ'NE`
+    : "T.C. NOTERLİĞİ'NE";
   const parcelRowsHtml = assignedParcels.length
     ? assignedParcels
         .map((p, idx) => {
@@ -266,7 +286,7 @@ export function generateConditionalPoaWordDoc(
   </style>
 </head>
 <body>
-  <h1>T.C. NOTERLİĞİ'NE</h1>
+  <h1>${escapeHtml(notaryHeader)}</h1>
   <h2>ŞARTA VE LİSTEYE BAĞLI ÖZEL YETKİLİ VEKÂLETNAME TASLAĞI</h2>
 
   <table>
@@ -275,7 +295,7 @@ export function generateConditionalPoaWordDoc(
       <tr><th>T.C. KİMLİK NO</th><td>${escapeHtml(heir.tcKimlik || '...........................')}</td></tr>
       <tr><th>ADRES</th><td>${escapeHtml(heir.adres || '............................................................................................')}</td></tr>
       <tr><th>VERASET HİSSE ORANI</th><td>${escapeHtml(heir.hisseOrani)}</td></tr>
-      <tr><th>VEKİL (TAYİN EDİLEN)</th><td>${escapeHtml(vekilName)} (T.C.: ...........................)</td></tr>
+      <tr><th>VEKİL (TAYİN EDİLEN)</th><td>${escapeHtml(vekilName)} (T.C.: ${escapeHtml(vekilTcStr)})</td></tr>
     </tbody>
   </table>
 
@@ -305,7 +325,7 @@ export function generateConditionalPoaWordDoc(
 
   <p>Yukarıda kayıtlı şart ve sınırlamalar dairesinde, ilgili Tapu Müdürlükleri, Kadastro Müdürlükleri ve Noterlikler nezdinde taksim sözleşmelerini imzalamaya, hak ediş ve ivaz bedellerini tesellüme mezun ve yetkili kılınmıştır.</p>
 
-  <p style="margin-top:20px;"><strong>TARİH:</strong> ...... / ...... / 202...</p>
+  <p style="margin-top:20px;"><strong>TARİH:</strong> ${escapeHtml(dateStr)}</p>
   <p style="margin-top:18px;">
     <strong>MÜVEKKİL ADI SOYADI / İMZA:</strong><br/>
     ${escapeHtml(heir.adSoyad)}${heir.sadeceNakitIstiyor ? ' <em>(SADECE NAKİT İVAZ ALACAKLISI / TAŞINMAZ TALEP ETMEYEN MALİK)</em>' : ''}<br/><br/>
@@ -322,9 +342,10 @@ export function generateConditionalPoaWordDoc(
 export function generateFiiliTaksimWordDoc(
   parcel: Parcel,
   subUsageAreas: SubUsageArea[],
-  heirs: Heir[]
+  heirs: Heir[],
+  customDate?: string
 ): string {
-  const currentDate = new Date().toLocaleDateString('tr-TR');
+  const currentDate = customDate?.trim() || '...... / ...... / 20....';
 
   const rowsHtml = subUsageAreas
     .map((sub, idx) => {

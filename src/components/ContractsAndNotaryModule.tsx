@@ -3,8 +3,11 @@ import { Heir, PartitionContractConfig, ProjectState } from '../types';
 import {
   buildContractData,
   createDefaultContractConfig,
+  formatDateFromInput,
   generateTmk676ContractText,
   generateTmk676ContractWordDoc,
+  getContractMissingItems,
+  toDateInputValue,
 } from '../utils/partitionContractGenerator';
 import {
   generateConditionalNotaryPowerOfAttorney,
@@ -25,11 +28,27 @@ import {
   Download,
   Copy,
   Check,
+  CheckCircle2,
   AlertTriangle,
   FileText,
   ChevronDown,
   ChevronUp,
+  Calendar,
+  MapPin,
 } from 'lucide-react';
+
+const TURKEY_PROVINCES = [
+  'Adana', 'Adıyaman', 'Afyonkarahisar', 'Ağrı', 'Aksaray', 'Amasya', 'Ankara', 'Antalya',
+  'Ardahan', 'Artvin', 'Aydın', 'Balıkesir', 'Bartın', 'Batman', 'Bayburt', 'Bilecik',
+  'Bingöl', 'Bitlis', 'Bolu', 'Burdur', 'Bursa', 'Çanakkale', 'Çankırı', 'Çorum',
+  'Denizli', 'Diyarbakır', 'Düzce', 'Edirne', 'Elazığ', 'Erzincan', 'Erzurum', 'Eskişehir',
+  'Gaziantep', 'Giresun', 'Gümüşhane', 'Hakkari', 'Hatay', 'Iğdır', 'Isparta', 'İstanbul',
+  'İzmir', 'Kahramanmaraş', 'Karabük', 'Karaman', 'Kars', 'Kastamonu', 'Kayseri', 'Kırıkkale',
+  'Kırklareli', 'Kırşehir', 'Kilis', 'Kocaeli', 'Konya', 'Kütahya', 'Malatya', 'Manisa',
+  'Mardin', 'Mersin', 'Muğla', 'Muş', 'Nevşehir', 'Niğde', 'Ordu', 'Osmaniye',
+  'Rize', 'Sakarya', 'Samsun', 'Siirt', 'Sinop', 'Sivas', 'Şanlıurfa', 'Şırnak',
+  'Tekirdağ', 'Tokat', 'Trabzon', 'Tunceli', 'Uşak', 'Van', 'Yalova', 'Yozgat', 'Zonguldak',
+];
 
 export type ContractDocumentTab = 'contract' | 'poa' | 'fiili_taksim';
 
@@ -64,7 +83,6 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
 
   const [activeTab, setActiveTab] = useState<ContractDocumentTab>(initialTab);
   const [selectedHeirId, setSelectedHeirId] = useState<string>(heirs[0]?.id || '');
-  const [vekilName, setVekilName] = useState<string>('');
   const [selectedParcelId, setSelectedParcelId] = useState<string>(
     parcelsWithSubAreas[0]?.id || ''
   );
@@ -109,9 +127,27 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
 
   const config = useMemo(() => createDefaultContractConfig(project), [project]);
   const vm = useMemo(() => buildContractData(project, config), [project, config]);
+  const missingAudit = useMemo(
+    () => getContractMissingItems(project, config),
+    [project, config]
+  );
 
-  const missingTcCount = heirs.filter((h) => !h.tcKimlik?.trim()).length;
-  const missingAddressCount = heirs.filter((h) => !h.adres?.trim()).length;
+  const parcelLocations = useMemo(() => {
+    const locs = new Set<string>();
+    for (const p of parcels) {
+      const joined = [p.ilce, p.il].filter(Boolean).join(' / ').trim();
+      if (joined) locs.add(joined);
+    }
+    return Array.from(locs);
+  }, [parcels]);
+
+  const placeSuggestions = useMemo(() => {
+    const set = new Set<string>(parcelLocations);
+    if (config.sonYerlesimYeri?.trim()) {
+      set.add(config.sonYerlesimYeri.trim());
+    }
+    return Array.from(set);
+  }, [parcelLocations, config.sonYerlesimYeri]);
 
   const updateConfig = (patch: Partial<PartitionContractConfig>) => {
     onUpdateContractConfig({
@@ -120,13 +156,29 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
     });
   };
 
+  const jumpToMissingField = (
+    section: 'muris' | 'parties' | 'terms',
+    inputId?: string
+  ) => {
+    setOpenSections((prev) => ({ ...prev, [section]: true }));
+    if (inputId) {
+      setTimeout(() => {
+        const el = document.getElementById(inputId);
+        el?.focus();
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 60);
+    }
+  };
+
   const handleUpdateHeirField = (
     heirId: string,
     field: 'tcKimlik' | 'adres',
     value: string
   ) => {
+    const cleanValue =
+      field === 'tcKimlik' ? value.replace(/\D/g, '').slice(0, 11) : value;
     const nextHeirs = heirs.map((h) =>
-      h.id === heirId ? { ...h, [field]: value } : h
+      h.id === heirId ? { ...h, [field]: cleanValue } : h
     );
     onUpdateHeirs(nextHeirs);
   };
@@ -150,7 +202,15 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
   }, [selectedHeir, activeScenario, parcels]);
 
   const effectiveVekilName =
-    vekilName.trim() || '[VEKİL TAYİN EDİLEN MİRASÇI ADI SOYADI / AVUKAT]';
+    config.vekilAdSoyad?.trim() || '[VEKİL TAYİN EDİLEN MİRASÇI ADI SOYADI / AVUKAT]';
+  const poaOptions = {
+    vekilTc: config.vekilTcKimlik,
+    vekaletTarihi: config.vekaletTarihi,
+    vekaletNoterlik: config.vekaletNoterlik,
+  };
+  const poaNotaryHeading = config.vekaletNoterlik?.trim()
+    ? `T.C. ${config.vekaletNoterlik.trim().toLocaleUpperCase('tr-TR')} NOTERLİĞİ'NE`
+    : "T.C. NOTERLİĞİ'NE";
 
   // Selected Parcel for Fiili Kullanım tab
   const targetSubParcel =
@@ -181,12 +241,14 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
         txt: generateConditionalNotaryPowerOfAttorney(
           selectedHeir,
           poaAssignedParcels,
-          effectiveVekilName
+          effectiveVekilName,
+          poaOptions
         ),
         wordHtml: generateConditionalPoaWordDoc(
           selectedHeir,
           poaAssignedParcels,
-          effectiveVekilName
+          effectiveVekilName,
+          poaOptions
         ),
       };
     }
@@ -197,12 +259,14 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
       txt: generateFiiliTaksimSozlesmesi(
         targetSubParcel,
         targetSubParcel.subUsageAreas || [],
-        heirs
+        heirs,
+        config.fiiliTaksimTarihi
       ),
       wordHtml: generateFiiliTaksimWordDoc(
         targetSubParcel,
         targetSubParcel.subUsageAreas || [],
-        heirs
+        heirs,
+        config.fiiliTaksimTarihi
       ),
     };
   };
@@ -405,24 +469,26 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
 
                 {openSections.muris && (
                   <div className="p-4 space-y-3">
-                    {project.rootOwnerName && (
-                      <div className="flex justify-end">
-                        <button
-                          type="button"
-                          onClick={handleSyncMurisFromRoot}
-                          className="text-[11px] font-medium text-blue-700 dark:text-blue-400 hover:underline"
-                        >
-                          1. Kuşak Malikten Al ({project.rootOwnerName})
-                        </button>
-                      </div>
-                    )}
+                    {project.rootOwnerName &&
+                      project.rootOwnerName !== '1. Kuşak Mülk Sahibi' && (
+                        <div className="flex justify-end">
+                          <button
+                            type="button"
+                            onClick={handleSyncMurisFromRoot}
+                            className="text-[11px] font-medium text-blue-700 dark:text-blue-400 hover:underline"
+                          >
+                            1. Kuşak Malikten Al ({project.rootOwnerName})
+                          </button>
+                        </div>
+                      )}
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="sm:col-span-2">
+                      <div>
                         <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 block">
                           Mirasbırakan (Muris) Adı Soyadı
                         </label>
                         <input
+                          id="contract-muris-name"
                           type="text"
                           value={config.murisAdSoyad}
                           onChange={(e) => updateConfig({ murisAdSoyad: e.target.value })}
@@ -433,13 +499,35 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
 
                       <div>
                         <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 block">
+                          Muris T.C. Kimlik No (Opsiyonel)
+                        </label>
+                        <input
+                          id="contract-muris-tc"
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={11}
+                          value={config.murisTcKimlik || ''}
+                          onChange={(e) =>
+                            updateConfig({
+                              murisTcKimlik: e.target.value.replace(/\D/g, '').slice(0, 11),
+                            })
+                          }
+                          placeholder="11 haneli T.C. Kimlik"
+                          className="w-full mt-1 p-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-mono"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 block">
                           Vefat Tarihi
                         </label>
                         <input
-                          type="text"
-                          value={config.vefatTarihi || ''}
-                          onChange={(e) => updateConfig({ vefatTarihi: e.target.value })}
-                          placeholder="18.09.2023"
+                          id="contract-vefat-date"
+                          type="date"
+                          value={toDateInputValue(config.vefatTarihi)}
+                          onChange={(e) =>
+                            updateConfig({ vefatTarihi: formatDateFromInput(e.target.value) })
+                          }
                           className="w-full mt-1 p-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-mono"
                         />
                       </div>
@@ -449,10 +537,13 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
                           Doğum Tarihi (Opsiyonel)
                         </label>
                         <input
-                          type="text"
-                          value={config.murisDogumTarihi || ''}
-                          onChange={(e) => updateConfig({ murisDogumTarihi: e.target.value })}
-                          placeholder="12.04.1942"
+                          type="date"
+                          value={toDateInputValue(config.murisDogumTarihi)}
+                          onChange={(e) =>
+                            updateConfig({
+                              murisDogumTarihi: formatDateFromInput(e.target.value),
+                            })
+                          }
                           className="w-full mt-1 p-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-mono"
                         />
                       </div>
@@ -475,12 +566,28 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
                           Son Yerleşim Yeri
                         </label>
                         <input
+                          id="contract-son-yerlesim"
                           type="text"
+                          list="contract-province-suggestions"
                           value={config.sonYerlesimYeri || ''}
                           onChange={(e) => updateConfig({ sonYerlesimYeri: e.target.value })}
-                          placeholder="Merkez / Balıkesir"
+                          placeholder="İlçe / İl yazın veya seçin"
                           className="w-full mt-1 p-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
                         />
+                        {parcelLocations.length > 0 && (
+                          <div className="flex flex-wrap gap-1 mt-1">
+                            {parcelLocations.map((loc) => (
+                              <button
+                                key={loc}
+                                type="button"
+                                onClick={() => updateConfig({ sonYerlesimYeri: loc })}
+                                className="px-1.5 py-0.5 text-[10px] rounded border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                              >
+                                {loc}
+                              </button>
+                            ))}
+                          </div>
+                        )}
                       </div>
 
                       <div className="sm:col-span-2 pt-2 border-t border-slate-100 dark:border-slate-800">
@@ -489,6 +596,7 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
                         </span>
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                           <input
+                            id="contract-veraset-makam"
                             type="text"
                             value={config.verasetMakami || ''}
                             onChange={(e) => updateConfig({ verasetMakami: e.target.value })}
@@ -496,6 +604,7 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
                             className="sm:col-span-3 p-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
                           />
                           <input
+                            id="contract-veraset-no"
                             type="text"
                             value={config.verasetBelgeNo || ''}
                             onChange={(e) => updateConfig({ verasetBelgeNo: e.target.value })}
@@ -503,10 +612,12 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
                             className="sm:col-span-2 p-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-mono"
                           />
                           <input
-                            type="text"
-                            value={config.verasetTarihi || ''}
-                            onChange={(e) => updateConfig({ verasetTarihi: e.target.value })}
-                            placeholder="Tarih"
+                            type="date"
+                            value={toDateInputValue(config.verasetTarihi)}
+                            onChange={(e) =>
+                              updateConfig({ verasetTarihi: formatDateFromInput(e.target.value) })
+                            }
+                            title="Veraset İlamı Tarihi"
                             className="p-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-mono"
                           />
                         </div>
@@ -565,12 +676,13 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
                             <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
                               <input
                                 type="text"
+                                inputMode="numeric"
                                 maxLength={11}
                                 value={heir.tcKimlik || ''}
                                 onChange={(e) =>
                                   handleUpdateHeirField(heir.id, 'tcKimlik', e.target.value)
                                 }
-                                placeholder="T.C. Kimlik No"
+                                placeholder="T.C. Kimlik No (11 hane)"
                                 className="sm:col-span-5 p-1.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-slate-900 dark:text-slate-100"
                               />
                               <input
@@ -590,6 +702,7 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
 
                     <label className="flex items-start gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs cursor-pointer">
                       <input
+                        id="contract-tmk-onay"
                         type="checkbox"
                         checked={config.tumMirascilarOnayi}
                         onChange={(e) =>
@@ -687,30 +800,100 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
                       </select>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
-                        <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 block">
-                          Düzenleme Yeri
-                        </label>
-                        <input
-                          type="text"
-                          value={config.duzenlemeYeri || ''}
-                          onChange={(e) => updateConfig({ duzenlemeYeri: e.target.value })}
-                          placeholder="Kadıköy / İstanbul"
-                          className="w-full mt-1 p-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
-                        />
-                      </div>
-                      <div>
-                        <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 block">
-                          Düzenleme Tarihi
-                        </label>
-                        <input
-                          type="text"
-                          value={config.duzenlemeTarihi || ''}
-                          onChange={(e) => updateConfig({ duzenlemeTarihi: e.target.value })}
-                          placeholder="GG.AA.YYYY"
-                          className="w-full mt-1 p-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-mono"
-                        />
+                    <div className="space-y-3 pt-1 border-t border-slate-100 dark:border-slate-800">
+                      <datalist id="contract-province-suggestions">
+                        {TURKEY_PROVINCES.map((prov) => (
+                          <option key={prov} value={prov} />
+                        ))}
+                      </datalist>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <div className="flex items-center justify-between">
+                            <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 flex items-center gap-1">
+                              <MapPin className="w-3 h-3 text-blue-600" />
+                              Düzenleme Yeri
+                            </label>
+                            {config.duzenlemeYeri && (
+                              <button
+                                type="button"
+                                onClick={() => updateConfig({ duzenlemeYeri: '' })}
+                                className="text-[10px] text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                              >
+                                Temizle
+                              </button>
+                            )}
+                          </div>
+                          <input
+                            id="contract-duzenleme-yeri"
+                            type="text"
+                            list="contract-province-suggestions"
+                            value={config.duzenlemeYeri || ''}
+                            onChange={(e) => updateConfig({ duzenlemeYeri: e.target.value })}
+                            placeholder="İlçe / İl yazın veya il seçin"
+                            className="w-full mt-1 p-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
+                          />
+                          {placeSuggestions.length > 0 && (
+                            <div className="flex flex-wrap gap-1 mt-1.5">
+                              {placeSuggestions.map((loc) => (
+                                <button
+                                  key={loc}
+                                  type="button"
+                                  onClick={() => updateConfig({ duzenlemeYeri: loc })}
+                                  className={`px-2 py-0.5 text-[10px] rounded border transition ${
+                                    config.duzenlemeYeri === loc
+                                      ? 'border-blue-600 bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 font-semibold'
+                                      : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                                  }`}
+                                >
+                                  {loc}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+
+                        <div>
+                          <div className="flex items-center justify-between">
+                            <label className="text-[11px] font-semibold text-slate-600 dark:text-slate-400 flex items-center gap-1">
+                              <Calendar className="w-3 h-3 text-blue-600" />
+                              Düzenleme Tarihi
+                            </label>
+                            <div className="flex items-center gap-2 text-[10px]">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const now = new Date();
+                                  const todayStr = `${String(now.getDate()).padStart(2, '0')}.${String(now.getMonth() + 1).padStart(2, '0')}.${now.getFullYear()}`;
+                                  updateConfig({ duzenlemeTarihi: todayStr });
+                                }}
+                                className="text-blue-600 dark:text-blue-400 hover:underline font-medium"
+                              >
+                                Bugün
+                              </button>
+                              {config.duzenlemeTarihi && (
+                                <button
+                                  type="button"
+                                  onClick={() => updateConfig({ duzenlemeTarihi: '' })}
+                                  className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                                >
+                                  Temizle
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                          <input
+                            id="contract-duzenleme-tarihi"
+                            type="date"
+                            value={toDateInputValue(config.duzenlemeTarihi)}
+                            onChange={(e) =>
+                              updateConfig({
+                                duzenlemeTarihi: formatDateFromInput(e.target.value),
+                              })
+                            }
+                            className="w-full mt-1 p-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-mono"
+                          />
+                        </div>
                       </div>
                     </div>
 
@@ -733,15 +916,39 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
 
             {/* RIGHT COLUMN: LIVE A4 DOCUMENT PREVIEW (7 COLS) */}
             <div className="xl:col-span-7 space-y-3">
-              {(!config.tumMirascilarOnayi || missingTcCount > 0 || missingAddressCount > 0) && (
-                <div className="no-print p-3 rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50/70 dark:bg-amber-950/30 text-[11px] text-amber-900 dark:text-amber-200 flex flex-wrap items-center gap-x-4 gap-y-1">
+              {missingAudit.items.length > 0 ? (
+                <div className="no-print p-3.5 rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50/70 dark:bg-amber-950/30 text-[11px] text-amber-900 dark:text-amber-200 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold flex items-center gap-1.5">
+                      <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                      Sözleşmede Girilmesi Gereken Eksik Bilgiler
+                    </span>
+                    <span className="font-mono font-semibold text-[10.5px]">
+                      {missingAudit.completedCount}/{missingAudit.totalChecks} Tamamlandı
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {missingAudit.items.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => jumpToMissingField(item.section, item.inputId)}
+                        className="px-2 py-0.5 rounded-md border border-amber-300 dark:border-amber-800 bg-white/80 dark:bg-slate-900/60 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-[10.5px] font-medium transition"
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="no-print p-3 rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50/70 dark:bg-emerald-950/30 text-[11px] text-emerald-900 dark:text-emerald-200 flex items-center justify-between">
                   <span className="font-bold flex items-center gap-1.5">
-                    <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                    Kontrol:
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    Sözleşme için tüm zorunlu taraf, muris ve yer/tarih bilgileri eksiksiz girildi.
                   </span>
-                  {!config.tumMirascilarOnayi && <span>TMK md. 676 teyidi işaretlenmedi</span>}
-                  {missingTcCount > 0 && <span>{missingTcCount} T.C. No boş</span>}
-                  {missingAddressCount > 0 && <span>{missingAddressCount} tebligat adresi boş</span>}
+                  <span className="font-mono font-semibold text-[10.5px]">
+                    {missingAudit.completedCount}/{missingAudit.totalChecks}
+                  </span>
                 </div>
               )}
 
@@ -968,7 +1175,7 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
                   </h3>
                   <p>{vm.sozlesmeSekliClause}</p>
                   <p>
-                    Toplam 7 (yedi) maddeden ibaret işbu Miras Taksim Sözleşmesi, tüm mirasçılar tarafından okunup anlaşıldıktan sonra {vm.duzenlemeTarihiStr} tarihinde {vm.duzenlemeYeriStr}’nde serbest iradeyle imza altına alınarak yürürlüğe girmiştir.
+                    Toplam 7 (yedi) maddeden ibaret işbu Miras Taksim Sözleşmesi, tüm mirasçılar tarafından okunup anlaşıldıktan sonra {vm.duzenlemeTarihiStr} tarihinde {vm.duzenlemeYeriStr} mahallinde serbest iradeyle imza altına alınarak yürürlüğe girmiştir.
                   </p>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
@@ -1003,40 +1210,169 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
       {/* ===================================================================== */}
       {activeTab === 'poa' && (
         <div className="space-y-4">
-          <div className="no-print bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-            <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">
-                Vekâletname Veren Mirasçı
-              </label>
-              <select
-                value={selectedHeir?.id || ''}
-                onChange={(e) => setSelectedHeirId(e.target.value)}
-                className="w-full p-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
-              >
-                {heirs.length === 0 ? (
-                  <option value="">Mirasçı bulunamadı</option>
-                ) : (
-                  heirs.map((h) => (
-                    <option key={h.id} value={h.id}>
-                      {h.adSoyad} (Hisse: {h.hisseOrani})
-                    </option>
-                  ))
-                )}
-              </select>
+          <div className="no-print bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-4 text-xs">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div>
+                <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">
+                  Vekâletname Veren Mirasçı (Müvekkil)
+                </label>
+                <select
+                  value={selectedHeir?.id || ''}
+                  onChange={(e) => setSelectedHeirId(e.target.value)}
+                  className="w-full p-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-semibold"
+                >
+                  {heirs.length === 0 ? (
+                    <option value="">Mirasçı bulunamadı</option>
+                  ) : (
+                    heirs.map((h) => (
+                      <option key={h.id} value={h.id}>
+                        {h.adSoyad} (Hisse: {h.hisseOrani})
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+
+              {selectedHeir && (
+                <>
+                  <div>
+                    <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">
+                      Müvekkil T.C. Kimlik No
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={11}
+                      value={selectedHeir.tcKimlik || ''}
+                      onChange={(e) =>
+                        handleUpdateHeirField(selectedHeir.id, 'tcKimlik', e.target.value)
+                      }
+                      placeholder="11 haneli T.C. Kimlik No"
+                      className="w-full p-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-mono"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">
+                      Müvekkil Tebligat Adresi
+                    </label>
+                    <input
+                      type="text"
+                      value={selectedHeir.adres || ''}
+                      onChange={(e) =>
+                        handleUpdateHeirField(selectedHeir.id, 'adres', e.target.value)
+                      }
+                      placeholder="İlçe / İl ve açık tebligat adresi"
+                      className="w-full p-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
+                    />
+                  </div>
+                </>
+              )}
             </div>
 
-            <div>
-              <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">
-                Tayin Edilen Vekil Adı Soyadı (Opsiyonel)
-              </label>
-              <input
-                type="text"
-                value={vekilName}
-                onChange={(e) => setVekilName(e.target.value)}
-                placeholder="Örn: Av. Mehmet Demir veya Kardeş Adı"
-                className="w-full p-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
-              />
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <div>
+                <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">
+                  Tayin Edilen Vekil Adı Soyadı
+                </label>
+                <input
+                  type="text"
+                  value={config.vekilAdSoyad || ''}
+                  onChange={(e) => updateConfig({ vekilAdSoyad: e.target.value })}
+                  placeholder="Örn: Av. Mehmet Demir"
+                  className="w-full p-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
+                />
+              </div>
+
+              <div>
+                <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">
+                  Vekil T.C. Kimlik No
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={11}
+                  value={config.vekilTcKimlik || ''}
+                  onChange={(e) =>
+                    updateConfig({
+                      vekilTcKimlik: e.target.value.replace(/\D/g, '').slice(0, 11),
+                    })
+                  }
+                  placeholder="11 haneli T.C. Kimlik No"
+                  className="w-full p-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">
+                  Noterlik (Opsiyonel)
+                </label>
+                <input
+                  type="text"
+                  value={config.vekaletNoterlik || ''}
+                  onChange={(e) => updateConfig({ vekaletNoterlik: e.target.value })}
+                  placeholder="Örn: Kadıköy 4."
+                  className="w-full p-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="font-semibold text-slate-700 dark:text-slate-300">
+                    Vekâletname Tarihi
+                  </label>
+                  <div className="flex items-center gap-2 text-[10px]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const now = new Date();
+                        const todayStr = `${String(now.getDate()).padStart(2, '0')}.${String(now.getMonth() + 1).padStart(2, '0')}.${now.getFullYear()}`;
+                        updateConfig({ vekaletTarihi: todayStr });
+                      }}
+                      className="text-blue-600 dark:text-blue-400 hover:underline font-medium"
+                    >
+                      Bugün
+                    </button>
+                    {config.vekaletTarihi && (
+                      <button
+                        type="button"
+                        onClick={() => updateConfig({ vekaletTarihi: '' })}
+                        className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                      >
+                        Temizle
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <input
+                  type="date"
+                  value={toDateInputValue(config.vekaletTarihi)}
+                  onChange={(e) =>
+                    updateConfig({ vekaletTarihi: formatDateFromInput(e.target.value) })
+                  }
+                  className="w-full p-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-mono"
+                />
+              </div>
             </div>
+
+            {selectedHeir &&
+              (!selectedHeir.tcKimlik?.trim() ||
+                !selectedHeir.adres?.trim() ||
+                !config.vekilAdSoyad?.trim() ||
+                !config.vekilTcKimlik?.trim() ||
+                !config.vekaletTarihi?.trim()) && (
+                <div className="p-2.5 rounded-lg border border-amber-200 dark:border-amber-900 bg-amber-50/70 dark:bg-amber-950/30 text-[11px] text-amber-900 dark:text-amber-200 flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span className="font-bold flex items-center gap-1">
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                    Vekâletname Eksikleri:
+                  </span>
+                  {!selectedHeir.tcKimlik?.trim() && <span>Müvekkil T.C. No</span>}
+                  {!selectedHeir.adres?.trim() && <span>Müvekkil Adresi</span>}
+                  {!config.vekilAdSoyad?.trim() && <span>Vekil Adı Soyadı</span>}
+                  {!config.vekilTcKimlik?.trim() && <span>Vekil T.C. No</span>}
+                  {!config.vekaletTarihi?.trim() && <span>Vekâletname Tarihi</span>}
+                </div>
+              )}
           </div>
 
           {!selectedHeir || !activeScenario ? (
@@ -1060,7 +1396,7 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
             <article className="print-contract-sheet bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-8 sm:p-12 max-w-4xl mx-auto space-y-5 text-[13px] leading-relaxed">
               <header className="text-center border-b border-slate-300 dark:border-slate-700 pb-4 space-y-1">
                 <h2 className="text-lg font-extrabold tracking-tight text-slate-950 dark:text-white">
-                  T.C. NOTERLİĞİ&apos;NE
+                  {poaNotaryHeading}
                 </h2>
                 <p className="text-xs font-semibold text-slate-600 dark:text-slate-400">
                   ŞARTA VE LİSTEYE BAĞLI ÖZEL YETKİLİ VEKÂLETNAME TASLAĞI
@@ -1107,7 +1443,7 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
                         VEKİL (TAYİN EDİLEN)
                       </th>
                       <td className="border border-slate-300 dark:border-slate-700 py-1.5 px-3">
-                        {effectiveVekilName} (T.C.: ...........................)
+                        {effectiveVekilName} (T.C.: {config.vekilTcKimlik?.trim() || '...........................'})
                       </td>
                     </tr>
                   </tbody>
@@ -1201,7 +1537,7 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
 
               <div className="pt-4 border-t border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row justify-between gap-4 text-xs">
                 <div>
-                  <strong>TARİH:</strong> ...... / ...... / 202...
+                  <strong>TARİH:</strong> {config.vekaletTarihi?.trim() || '...... / ...... / 202...'}
                 </div>
                 <div className="p-3.5 rounded-lg border border-slate-300 dark:border-slate-700 min-w-[260px] space-y-3">
                   <div>
@@ -1225,21 +1561,102 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
       {/* ===================================================================== */}
       {activeTab === 'fiili_taksim' && targetSubParcel && (
         <div className="space-y-4">
-          <div className="no-print bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-3 text-xs">
-            <span className="font-semibold text-slate-700 dark:text-slate-300">
-              Sözleşme Tanzim Edilecek Parsel:
-            </span>
-            <select
-              value={targetSubParcel.id}
-              onChange={(e) => setSelectedParcelId(e.target.value)}
-              className="p-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
-            >
-              {parcelsWithSubAreas.map((p) => (
-                <option key={p.id} value={p.id}>
-                  Ada {p.ada} / Parsel {p.parselNo} - {p.mevkii || 'Mevkii'} ({p.subUsageAreas?.length || 0} Alt Kullanım Bölümü)
-                </option>
-              ))}
-            </select>
+          <div className="no-print bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-3 text-xs">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-end">
+              <div>
+                <label className="font-semibold text-slate-700 dark:text-slate-300 block mb-1">
+                  Sözleşme Tanzim Edilecek Parsel
+                </label>
+                <select
+                  value={targetSubParcel.id}
+                  onChange={(e) => setSelectedParcelId(e.target.value)}
+                  className="w-full p-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100"
+                >
+                  {parcelsWithSubAreas.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      Ada {p.ada} / Parsel {p.parselNo} - {p.mevkii || 'Mevkii'} ({p.subUsageAreas?.length || 0} Alt Kullanım Bölümü)
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="font-semibold text-slate-700 dark:text-slate-300">
+                    Düzenlenme Tarihi
+                  </label>
+                  <div className="flex items-center gap-2 text-[10px]">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const now = new Date();
+                        const todayStr = `${String(now.getDate()).padStart(2, '0')}.${String(now.getMonth() + 1).padStart(2, '0')}.${now.getFullYear()}`;
+                        updateConfig({ fiiliTaksimTarihi: todayStr });
+                      }}
+                      className="text-blue-600 dark:text-blue-400 hover:underline font-medium"
+                    >
+                      Bugün
+                    </button>
+                    {config.fiiliTaksimTarihi && (
+                      <button
+                        type="button"
+                        onClick={() => updateConfig({ fiiliTaksimTarihi: '' })}
+                        className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                      >
+                        Temizle
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <input
+                  type="date"
+                  value={toDateInputValue(config.fiiliTaksimTarihi)}
+                  onChange={(e) =>
+                    updateConfig({ fiiliTaksimTarihi: formatDateFromInput(e.target.value) })
+                  }
+                  className="w-full p-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 font-mono"
+                />
+              </div>
+            </div>
+
+            {(() => {
+              const assignedIds = new Set(
+                (targetSubParcel.subUsageAreas || [])
+                  .map((s) => s.assignedHeirId)
+                  .filter(Boolean)
+              );
+              const missingTcHeirs = heirs.filter(
+                (h) => assignedIds.has(h.id) && !h.tcKimlik?.trim()
+              );
+              if (missingTcHeirs.length === 0) return null;
+              return (
+                <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                  <div className="text-[11px] font-semibold text-amber-800 dark:text-amber-200">
+                    Sözleşme tarafı hissedarların eksik T.C. Kimlik bilgileri:
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                    {missingTcHeirs.map((h) => (
+                      <div key={h.id} className="flex items-center gap-2">
+                        <span className="text-[11px] font-medium text-slate-700 dark:text-slate-300 truncate max-w-[120px]">
+                          {h.adSoyad}:
+                        </span>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={11}
+                          value={h.tcKimlik || ''}
+                          onChange={(e) =>
+                            handleUpdateHeirField(h.id, 'tcKimlik', e.target.value)
+                          }
+                          placeholder="T.C. Kimlik No"
+                          className="flex-1 p-1.5 text-xs rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
           <article className="print-contract-sheet bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm p-8 sm:p-12 max-w-4xl mx-auto space-y-5 text-[13px] leading-relaxed">
@@ -1285,6 +1702,14 @@ export const ContractsAndNotaryModule: React.FC<ContractsAndNotaryModuleProps> =
                     </th>
                     <td className="border border-slate-300 dark:border-slate-700 py-1.5 px-3 font-mono tabular-nums font-bold">
                       {formatArea(targetSubParcel.alanM2)}
+                    </td>
+                  </tr>
+                  <tr>
+                    <th className="border border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 print:bg-slate-100 py-1.5 px-3">
+                      DÜZENLENME TARİHİ
+                    </th>
+                    <td className="border border-slate-300 dark:border-slate-700 py-1.5 px-3 font-mono tabular-nums">
+                      {config.fiiliTaksimTarihi?.trim() || '...... / ...... / 20....'}
                     </td>
                   </tr>
                 </tbody>
