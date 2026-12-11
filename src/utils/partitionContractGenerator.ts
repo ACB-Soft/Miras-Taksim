@@ -520,7 +520,7 @@ export function buildContractData(
     }));
 
   return {
-    title: 'NOTER ONAYLI MİRAS TAKSİM SÖZLEŞMESİ',
+    title: 'Miras Taksim Sözleşmesi',
     subtitle:
       '(4721 Sayılı Türk Medeni Kanunu md. 676 ve Tapu Sicil Tüzüğü md. 20/b Uyarınca Düzenlenen Rızai Paylaşma Sözleşmesi)',
     murisAdSoyad,
@@ -588,7 +588,7 @@ export function numberToTurkishWords(num: number): string {
 
 export function estimateContractPageCount(vm: ContractViewModel): number {
   const baseScore =
-    32 +
+    30 +
     vm.parties.length * 4 +
     vm.parcelAllocations.length * 4 +
     vm.equalizationRows.length * 3 +
@@ -702,7 +702,7 @@ Taraflar işbu sözleşmeden doğabilecek her türlü ihtilafı öncelikle iyi n
 
 MADDE 8: NOTER ONAYI, YÜRÜRLÜK VE İMZA BLOĞU
 8.1. ${vm.sozlesmeSekliClause}
-8.2. Her sayfası taraflarca paraflanıp alt kısımları sayfa numarası ile sıralanan, toplam ${totalPages} (${totalPagesWords}) sayfadan ve 8 (sekiz) maddeden ibaret işbu Noter Onaylı Miras Taksim Sözleşmesi, tüm mirasçılar tarafından okunup anlaşıldıktan sonra ${vm.duzenlemeTarihiStr} tarihinde ${vm.duzenlemeYeriStr} mahallinde, ${vm.noterlikStr} nezdinde serbest iradeyle imza altına alınarak yürürlüğe girmiştir.
+8.2. Toplam ${totalPages} (${totalPagesWords}) sayfadan ve 8 (sekiz) maddeden ibaret işbu Miras Taksim Sözleşmesi, tüm mirasçılar tarafından okunup anlaşıldıktan sonra ${vm.duzenlemeTarihiStr} tarihinde ${vm.duzenlemeYeriStr} mahallinde, ${vm.noterlikStr} nezdinde serbest iradeyle imza altına alınarak yürürlüğe girmiştir.
 
 İMZA BLOĞU (TÜM MİRASÇILAR / TEMSİLCİLERİ):
 ${signatureGrid}
@@ -745,20 +745,16 @@ export function generateTmk676ContractWordDoc(
             (pa, idx) => `
       <tr>
         <td style="text-align:center;">${idx + 1}</td>
-        <td>${escapeHtml(pa.il)}</td>
-        <td>${escapeHtml(pa.ilce)}</td>
-        <td>${escapeHtml(pa.mahalle)}</td>
-        <td style="text-align:center;font-family:Consolas,monospace;">${escapeHtml(pa.ada)}</td>
-        <td style="text-align:center;font-family:Consolas,monospace;">${escapeHtml(pa.parsel)}</td>
+        <td>İl: ${escapeHtml(pa.il)}<br/>İlçe: ${escapeHtml(pa.ilce)}<br/>Mahalle: ${escapeHtml(pa.mahalle)}</td>
+        <td style="font-family:Consolas,monospace;">Ada: ${escapeHtml(pa.ada)}<br/>Parsel: ${escapeHtml(pa.parsel)}</td>
         <td>${escapeHtml(pa.nitelik)}</td>
-        <td style="text-align:right;font-family:Consolas,monospace;">${escapeHtml(pa.alanStr)}</td>
-        <td style="text-align:right;font-family:Consolas,monospace;">${escapeHtml(pa.birimFiyatStr)}</td>
+        <td style="text-align:right;font-family:Consolas,monospace;">Alan: ${escapeHtml(pa.alanStr)}<br/>Birim: ${escapeHtml(pa.birimFiyatStr)}</td>
         <td style="text-align:right;font-family:Consolas,monospace;">${escapeHtml(pa.degerStr)}</td>
-        <td>${escapeHtml(pa.tapuSekli)} — ${escapeHtml(pa.aliciOzet)}</td>
+        <td>${escapeHtml(pa.tapuSekli)}<br/>${escapeHtml(pa.aliciOzet)}</td>
       </tr>`
           )
           .join('')
-      : `<tr><td colspan="11" style="text-align:center;">Taşınmaz paylaşım kaydı bulunamadı.</td></tr>`;
+      : `<tr><td colspan="7" style="text-align:center;color:#64748b;">Taşınmaz paylaşım kaydı bulunamadı.</td></tr>`;
 
   const ivazHtml =
     vm.equalizationRows.length > 0
@@ -809,18 +805,18 @@ export function generateTmk676ContractWordDoc(
     const p2 = vm.parties[i + 1];
     signatureRowsHtml.push(`
       <tr>
-        <td style="width:50%;vertical-align:top;padding:12px 14px;border:1px solid #94a3b8;">
+        <td style="width:50%;vertical-align:top;padding:12px 14px;border:1px solid #cbd5e1;">
           <p style="margin:0 0 2px 0;">MİRASÇI ${p1.index}: ${escapeHtml(p1.adSoyad)}</p>
-          <p style="margin:0 0 4px 0;">${escapeHtml(p1.temsilOzet)}</p>
-          <p style="margin:0 0 18px 0;">T.C. Kimlik No: ${escapeHtml(p1.tcKimlik)} · Pay: ${escapeHtml(p1.hisseOrani)}</p>
+          <p style="margin:0 0 4px 0;color:#475569;">${escapeHtml(p1.temsilOzet)}</p>
+          <p style="margin:0 0 18px 0;color:#475569;">T.C. Kimlik No: ${escapeHtml(p1.tcKimlik)} · Pay: ${escapeHtml(p1.hisseOrani)}</p>
           <p style="margin:0;">İmza: ..............................................</p>
         </td>
-        <td style="width:50%;vertical-align:top;padding:12px 14px;border:1px solid #94a3b8;">
+        <td style="width:50%;vertical-align:top;padding:12px 14px;border:1px solid #cbd5e1;">
           ${
             p2
               ? `<p style="margin:0 0 2px 0;">MİRASÇI ${p2.index}: ${escapeHtml(p2.adSoyad)}</p>
-                 <p style="margin:0 0 4px 0;">${escapeHtml(p2.temsilOzet)}</p>
-                 <p style="margin:0 0 18px 0;">T.C. Kimlik No: ${escapeHtml(p2.tcKimlik)} · Pay: ${escapeHtml(p2.hisseOrani)}</p>
+                 <p style="margin:0 0 4px 0;color:#475569;">${escapeHtml(p2.temsilOzet)}</p>
+                 <p style="margin:0 0 18px 0;color:#475569;">T.C. Kimlik No: ${escapeHtml(p2.tcKimlik)} · Pay: ${escapeHtml(p2.hisseOrani)}</p>
                  <p style="margin:0;">İmza: ..............................................</p>`
               : '&nbsp;'
           }
@@ -837,22 +833,14 @@ export function generateTmk676ContractWordDoc(
 <style>
   @page {
     size: A4;
-    margin: 1.8cm 1.5cm 2.0cm 1.5cm;
+    margin: 2cm 1.8cm 2.2cm 1.8cm;
     @bottom-center {
       content: "Sayfa " counter(page) " / " counter(pages);
       font-family: "Times New Roman", Georgia, serif;
       font-size: 11pt;
-      color: #0f172a;
+      color: #475569;
     }
   }
-  @page WordSection1 {
-    size: A4;
-    margin: 1.8cm 1.5cm 2.0cm 1.5cm;
-    mso-header-margin: 1.0cm;
-    mso-footer-margin: 1.0cm;
-    mso-footer: f1;
-  }
-  div.WordSection1 { page: WordSection1; }
   body, h1, h2, p, table, th, td, div, span {
     font-family: "Times New Roman", Georgia, serif;
     font-size: 11pt;
@@ -860,18 +848,16 @@ export function generateTmk676ContractWordDoc(
     color: #0f172a;
     font-weight: normal;
   }
-  h1 { text-align: center; margin: 0 0 4px 0; text-transform: uppercase; }
-  .subtitle { text-align: center; margin: 0 0 14px 0; padding-bottom: 8px; border-bottom: 1px solid #94a3b8; }
+  h1 { text-align: center; margin: 0 0 4px 0; }
+  .subtitle { text-align: center; color: #475569; margin: 0 0 14px 0; padding-bottom: 8px; border-bottom: 1px solid #cbd5e1; }
   h2 { margin: 16px 0 6px 0; border-bottom: 1px solid #94a3b8; padding-bottom: 2px; text-transform: uppercase; }
   p { margin: 6px 0; text-align: justify; }
   table { width: 100%; border-collapse: collapse; margin: 8px 0 12px 0; }
-  th, td { border: 1px solid #94a3b8; padding: 5px 6px; text-align: left; vertical-align: top; }
-  th { background-color: #f8fafc; }
-  p.MsoFooter, div.MsoFooter { margin: 0; text-align: center; font-size: 11pt; color: #334155; }
+  th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; vertical-align: top; }
+  th { background-color: #f1f5f9; }
 </style>
 </head>
 <body>
-<div class="WordSection1">
   <h1>${escapeHtml(vm.title)}</h1>
   <div class="subtitle">${escapeHtml(vm.subtitle)}</div>
 
@@ -881,7 +867,7 @@ export function generateTmk676ContractWordDoc(
   <table>
     <thead>
       <tr>
-        <th style="width:32px;text-align:center;">No</th>
+        <th style="width:36px;text-align:center;">No</th>
         <th>Adı Soyadı / Temsil</th>
         <th>T.C. Kimlik No</th>
         <th>Tebligat Adresi</th>
@@ -904,15 +890,11 @@ export function generateTmk676ContractWordDoc(
   <table>
     <thead>
       <tr>
-        <th style="width:28px;text-align:center;">No</th>
-        <th>İl</th>
-        <th>İlçe</th>
-        <th>Mahalle</th>
-        <th style="text-align:center;">Ada</th>
-        <th style="text-align:center;">Parsel</th>
+        <th style="width:36px;text-align:center;">Sıra</th>
+        <th>İl / İlçe / Mahalle</th>
+        <th>Ada / Parsel</th>
         <th>Nitelik</th>
-        <th style="text-align:right;">Alan</th>
-        <th style="text-align:right;">Birim Fiyat</th>
+        <th style="text-align:right;">Alan &amp; Birim Fiyat</th>
         <th style="text-align:right;">Taksim Değeri</th>
         <th>Tescil Biçimi ve İktisap Eden(ler)</th>
       </tr>
@@ -942,15 +924,15 @@ export function generateTmk676ContractWordDoc(
 
   <h2>MADDE 8: NOTER ONAYI, YÜRÜRLÜK VE İMZA BLOĞU</h2>
   <p>8.1. ${escapeHtml(vm.sozlesmeSekliClause)}</p>
-  <p>8.2. Her sayfası taraflarca paraflanıp alt kısımları sayfa numarası ile sıralanan, toplam ${totalPages} (${escapeHtml(totalPagesWords)}) sayfadan ve 8 (sekiz) maddeden ibaret işbu Noter Onaylı Miras Taksim Sözleşmesi, tüm mirasçılar tarafından okunup anlaşıldıktan sonra ${escapeHtml(vm.duzenlemeTarihiStr)} tarihinde ${escapeHtml(vm.duzenlemeYeriStr)} mahallinde, ${escapeHtml(vm.noterlikStr)} nezdinde serbest iradeyle imza altına alınarak yürürlüğe girmiştir.</p>
+  <p>8.2. Toplam ${totalPages} (${escapeHtml(totalPagesWords)}) sayfadan ve 8 (sekiz) maddeden ibaret işbu Miras Taksim Sözleşmesi, tüm mirasçılar tarafından okunup anlaşıldıktan sonra ${escapeHtml(vm.duzenlemeTarihiStr)} tarihinde ${escapeHtml(vm.duzenlemeYeriStr)} mahallinde, ${escapeHtml(vm.noterlikStr)} nezdinde serbest iradeyle imza altına alınarak yürürlüğe girmiştir.</p>
 
-  <table style="margin-top:14px;">
+  <table style="margin-top:16px;">
     <tbody>
       ${signatureRowsHtml.join('')}
     </tbody>
   </table>
 
-  <table style="margin-top:12px;">
+  <table style="margin-top:14px;">
     <tbody>
       <tr>
         <th colspan="2" style="text-align:center;">NOTERLİK ONAY VE İMZA TASDİK ŞERHİ</th>
@@ -961,16 +943,6 @@ export function generateTmk676ContractWordDoc(
       </tr>
     </tbody>
   </table>
-
-  <div style="mso-element:footer;" id="f1">
-    <p class="MsoFooter">
-      Sayfa
-      <!--[if supportFields]><span style="mso-element:field-begin"></span> PAGE <span style="mso-element:field-separator"></span><![endif]-->1<!--[if supportFields]><span style="mso-element:field-end"></span><![endif]-->
-      /
-      <!--[if supportFields]><span style="mso-element:field-begin"></span> NUMPAGES <span style="mso-element:field-separator"></span><![endif]-->${totalPages}<!--[if supportFields]><span style="mso-element:field-end"></span><![endif]-->
-    </p>
-  </div>
-</div>
 </body>
 </html>`;
 }
